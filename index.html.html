@@ -1,0 +1,3043 @@
+<!DOCTYPE html>
+<html lang="fr" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HanziMaster - Mobile, Dictionnaire & Cloud Sync</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HanziWriter for animated stroke order -->
+    <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .hanzi {
+            font-family: 'KaiTi', 'STKaiti', 'BiauKai', '楷体', serif;
+        }
+
+        /* 3D Card Flip Styles */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        
+        .flashcard-inner { 
+            transition: transform 0.5s cubic-bezier(0.4, 0.2, 0.2, 1); 
+        }
+        .flashcard.flipped .flashcard-inner { 
+            transform: rotateY(180deg); 
+        }
+
+        /* Drawing Canvas */
+        .drawing-canvas {
+            touch-action: none;
+            cursor: crosshair;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+        /* Toast Animation */
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .toast-animate {
+            animation: slideUp 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col text-slate-900 bg-slate-50 antialiased selection:bg-blue-500 selection:text-white">
+
+    <!-- DESKTOP / TOP HEADER -->
+    <header class="bg-blue-900 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3 cursor-pointer" onclick="app.showView('dashboard')">
+                <span class="text-3xl font-bold hanzi text-sky-300">字</span>
+                <div class="flex flex-col">
+                    <span class="font-bold text-lg tracking-wide leading-none">HanziMaster</span>
+                    <span class="text-[10px] text-sky-200 font-medium tracking-wider uppercase">Dico, Dessin & Cloud Sync</span>
+                </div>
+            </div>
+
+            <!-- Desktop Navigation Links -->
+            <nav class="hidden md:flex items-center space-x-2">
+                <button onclick="app.showView('dashboard')" id="desk-nav-dashboard" class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-800 transition">Tableau de bord</button>
+                <button onclick="app.showView('dictionary')" id="desk-nav-dictionary" class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-800 transition">Dictionnaire</button>
+                <button onclick="app.showView('playlists')" id="desk-nav-playlists" class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-800 transition">Playlists</button>
+                <button onclick="app.showView('add-import')" id="desk-nav-add-import" class="bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">+ Ajouter / Importer</button>
+            </nav>
+
+            <!-- Sync & User Identifier -->
+            <div class="flex items-center space-x-2">
+                <div id="sync-badge" class="flex items-center space-x-1.5 bg-blue-950/60 border border-blue-700/50 text-sky-200 text-xs px-2.5 py-1 rounded-full">
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" id="sync-dot"></span>
+                    <span id="sync-status" class="font-medium text-[11px]">Connexion...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 md:pb-8 overflow-x-hidden">
+        
+        <!-- DASHBOARD VIEW -->
+        <section id="view-dashboard" class="view-section space-y-6">
+            <div class="bg-gradient-to-br from-blue-900 to-indigo-900 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
+                <div class="absolute -right-6 -bottom-6 opacity-10 text-9xl font-bold hanzi pointer-events-none select-none">学习</div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold mb-1">Bienvenue sur HanziMaster !</h1>
+                <p class="text-sky-200 text-sm sm:text-base max-w-xl">Vos cartes, playlists et progrès sont synchronisés entre votre téléphone et votre ordinateur.</p>
+
+                <div class="mt-6 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 sm:p-5">
+                    <div class="flex justify-between items-center mb-3">
+                        <h2 class="font-bold text-lg text-white">Bundle Général (Mes Cartes)</h2>
+                        <span class="text-xs bg-sky-400/20 text-sky-200 border border-sky-400/30 px-2.5 py-1 rounded-full font-semibold">
+                            <span id="general-bundle-count">0</span> cartes actives
+                        </span>
+                    </div>
+
+                    <button onclick="app.startRevision('general', 'melange')" class="w-full bg-sky-400 hover:bg-sky-300 text-blue-950 font-bold py-3.5 px-4 rounded-xl text-center shadow-lg transition active:scale-[0.98] flex items-center justify-center space-x-2 text-base">
+                        <span>Lancer en Mode Mélangé</span>
+                    </button>
+
+                    <div class="grid grid-cols-3 gap-2 mt-3">
+                        <button onclick="app.startRevision('general', 'pinyin')" class="bg-white/10 hover:bg-white/20 text-white border border-white/10 py-2.5 px-2 rounded-xl text-xs font-semibold text-center transition">
+                            Mode Pinyin
+                        </button>
+                        <button onclick="app.startRevision('general', 'hanzi')" class="bg-white/10 hover:bg-white/20 text-white border border-white/10 py-2.5 px-2 rounded-xl text-xs font-semibold text-center transition">
+                            Mode Hanzi
+                        </button>
+                        <button onclick="app.startRevision('general', 'trad')" class="bg-white/10 hover:bg-white/20 text-white border border-white/10 py-2.5 px-2 rounded-xl text-xs font-semibold text-center transition">
+                            Traduction
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="text-lg font-bold text-slate-800 mb-3 px-1">Niveaux de Maîtrise</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" id="stats-container">
+                    <!-- Dynamic Mastery Stats -->
+                </div>
+            </div>
+
+            <!-- Quick Shortcuts & Backup Card -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div onclick="app.openEncyclopedicTab()" class="bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-4 shadow-sm cursor-pointer transition flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-sm">Dictionnaire Encyclopédique</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Rechercher par Hanzi, Pinyin ou sens, ordre des traits et étymologie</p>
+                    </div>
+                    <span class="text-blue-600 font-bold text-lg ml-3">→</span>
+                </div>
+
+                <div class="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-xs text-slate-500 flex flex-col justify-between gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-slate-700">ID Synchro :</span>
+                        <code id="user-uid-display" class="bg-slate-200 px-1.5 py-0.5 rounded text-slate-800 font-mono text-[11px] select-all truncate max-w-[180px]">Chargement...</code>
+                    </div>
+                    <div class="flex items-center justify-between pt-1">
+                        <span class="text-[11px] text-slate-400">Sauvegarde locale de secours</span>
+                        <button onclick="app.exportBackupJSON()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-1 rounded-lg font-semibold text-[11px] transition">
+                            Exporter JSON
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- DICTIONARY VIEW (DUAL MODE: MY CARDS vs ENCYCLOPEDIC DICTIONARY) -->
+        <section id="view-dictionary" class="view-section hidden space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h1 class="text-2xl font-bold text-slate-900">Dictionnaire</h1>
+                
+                <!-- Mode Switcher: Mes Cartes vs Dictionnaire Encyclopédique -->
+                <div class="grid grid-cols-2 bg-slate-200/80 p-1 rounded-xl text-xs font-bold w-full sm:w-auto">
+                    <button onclick="app.setDictSectionTab('my-cards')" id="tab-dict-my-cards" class="py-2 px-4 rounded-lg bg-white text-blue-700 shadow-sm transition">
+                        Mes Cartes (<span id="my-cards-tab-count">0</span>)
+                    </button>
+                    <button onclick="app.setDictSectionTab('encyclopedia')" id="tab-dict-encyclopedia" class="py-2 px-4 rounded-lg text-slate-600 hover:text-slate-900 transition">
+                        Dico Complet (9 500+)
+                    </button>
+                </div>
+            </div>
+
+            <!-- SUB-VIEW A: MES CARTES (PERSONAL REVISION CARDS) -->
+            <div id="dict-subview-my-cards" class="space-y-4">
+                <!-- Search + Filter Row -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2 relative">
+                        <input type="text" id="my-cards-search" oninput="app.renderDictionary()" placeholder="Rechercher dans mes cartes (Hanzi, Pinyin avec/sans tons, Français)..." class="w-full bg-white border border-slate-200 text-slate-800 rounded-xl pl-3.5 pr-9 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm">
+                        <button onclick="document.getElementById('my-cards-search').value=''; app.renderDictionary();" class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold px-1">✕</button>
+                    </div>
+                    <div>
+                        <select id="dict-filter" onchange="app.setDictFilter(this.value)" class="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm">
+                            <option value="all">Toutes mes cartes</option>
+                            <optgroup label="Niveaux de Maîtrise" id="filter-mastery-group"></optgroup>
+                            <optgroup label="Playlists" id="filter-playlist-group"></optgroup>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Toolbar & Actions -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-3">
+                    <div class="grid grid-cols-4 bg-slate-100 p-1 rounded-xl text-center text-xs font-semibold">
+                        <button onclick="app.setDictDisplayMode('all')" id="btn-mode-all" class="py-2 rounded-lg bg-white shadow-sm text-blue-700 transition">Complet</button>
+                        <button onclick="app.setDictDisplayMode('hanzi')" id="btn-mode-hanzi" class="py-2 rounded-lg text-slate-600 transition">Hanzi</button>
+                        <button onclick="app.setDictDisplayMode('pinyin')" id="btn-mode-pinyin" class="py-2 rounded-lg text-slate-600 transition">Pinyin</button>
+                        <button onclick="app.setDictDisplayMode('trad')" id="btn-mode-trad" class="py-2 rounded-lg text-slate-600 transition">Français</button>
+                    </div>
+
+                    <!-- Bulk Selection Toolbar -->
+                    <div id="bulk-actions" class="hidden flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <span class="text-xs font-semibold text-blue-600"><span id="selected-count">0</span> sélectionnée(s)</span>
+                        <div class="flex items-center space-x-1.5">
+                            <button onclick="app.openBulkPlaylistModal()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                                + Playlist
+                            </button>
+                            <button id="btn-bulk-remove" onclick="app.bulkRemoveFromPlaylist()" class="hidden bg-amber-50 hover:bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                                Retirer de la liste
+                            </button>
+                            <button onclick="app.bulkDelete()" class="bg-red-50 hover:bg-red-100 text-red-600 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                                Supprimer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cards Grid Container -->
+                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                    <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700">
+                        <div class="flex items-center space-x-3">
+                            <input type="checkbox" id="check-all" onchange="app.toggleAllDictCards(this.checked)" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                            <label for="check-all" class="cursor-pointer">Tout sélectionner</label>
+                        </div>
+                        <span class="text-slate-500" id="dict-visible-count-badge">0 carte(s)</span>
+                    </div>
+
+                    <div id="dict-cards-container" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 p-3 max-h-[65vh] overflow-y-auto">
+                        <!-- Dynamic Dictionary Cards -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUB-VIEW B: ENCYCLOPEDIC DICTIONARY (INDEPENDENT OF REVISION DECK) -->
+            <div id="dict-subview-encyclopedia" class="hidden space-y-4">
+                <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-xs text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <span class="font-bold">Dictionnaire indépendant :</span> recherchez n'importe quel caractère par <strong>Hanzi</strong>, <strong>Pinyin</strong> (ex: <code class="bg-white px-1 rounded">xue</code>, <code class="bg-white px-1 rounded">xué</code>, <code class="bg-white px-1 rounded">xue2</code>) ou <strong>traduction</strong>. Les mots consultés ici ne sont pas ajoutés à vos révisions sauf si vous cliquez sur « + Ajouter à mes cartes ».
+                    </div>
+                    <span id="encyclo-db-status" class="text-[11px] font-semibold bg-white text-blue-700 border border-blue-200 px-2.5 py-1 rounded-full shrink-0">
+                        Base prête
+                    </span>
+                </div>
+
+                <!-- Multi-entry Search Input -->
+                <div class="flex gap-2">
+                    <input type="text" id="encyclo-search-input" oninput="app.onEncycloSearchInput()" onkeydown="if(event.key==='Enter') app.searchEncyclopedia()" placeholder="Tapez un caractère (学), du pinyin (xue) ou un sens (étudier, water)..." class="flex-1 bg-white border border-slate-300 text-slate-900 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm">
+                    <button onclick="app.searchEncyclopedia()" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-3 rounded-xl text-sm shadow-sm transition">
+                        Rechercher
+                    </button>
+                </div>
+
+                <!-- Search Results List -->
+                <div id="encyclo-results-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div class="col-span-full text-center py-10 text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">
+                        Saisissez un caractère, un pinyin ou un mot pour consulter sa fiche complète (ordre des traits, clé, formation et étymologie).
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PLAYLISTS VIEW -->
+        <section id="view-playlists" class="view-section hidden space-y-4">
+            <div class="flex justify-between items-center">
+                <h1 class="text-2xl font-bold text-slate-900">Mes Playlists</h1>
+                <button onclick="app.openCreatePlaylistModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold shadow-sm transition">
+                    + Nouvelle Playlist
+                </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="playlists-container">
+                <!-- Dynamic Playlists -->
+            </div>
+        </section>
+
+        <!-- PLAYLIST DETAIL VIEW -->
+        <section id="view-playlist-detail" class="view-section hidden space-y-5">
+            <button onclick="app.showView('playlists')" class="text-blue-600 hover:text-blue-800 text-xs sm:text-sm font-semibold inline-flex items-center space-x-1">
+                <span>← Retour aux playlists</span>
+            </button>
+            
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-2xl font-bold text-slate-900" id="playlist-detail-name">Nom Playlist</h1>
+                        <button onclick="app.renameCurrentPlaylist()" title="Renommer la playlist" class="text-slate-400 hover:text-blue-600 p-1 rounded-lg transition text-sm">✏️</button>
+                    </div>
+                    <p class="text-slate-500 text-xs mt-0.5"><span id="playlist-detail-count" class="font-semibold text-blue-600">0</span> cartes associées</p>
+                </div>
+                <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                    <button onclick="app.openAddCardsToPlaylistModal()" class="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm transition">
+                        + Ajouter des cartes
+                    </button>
+                    <button onclick="app.goToDictionaryForPlaylist()" class="flex-1 sm:flex-none bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold transition">
+                        Gérer / Retirer
+                    </button>
+                    <button onclick="app.deleteCurrentPlaylist()" class="bg-red-50 hover:bg-red-100 text-red-600 px-3.5 py-2 rounded-xl text-xs font-semibold transition">
+                        Supprimer
+                    </button>
+                </div>
+            </div>
+
+            <!-- Revision Box -->
+            <div class="bg-gradient-to-br from-indigo-900 to-blue-900 rounded-2xl p-5 text-white shadow-lg space-y-4">
+                <h3 class="text-base font-bold text-sky-200">Lancer la Révision de la Liste</h3>
+                
+                <button onclick="app.startRevision('playlist', 'melange')" class="w-full bg-sky-400 hover:bg-sky-300 text-blue-950 font-bold py-3 px-4 rounded-xl text-center shadow-md transition active:scale-[0.98] text-sm">
+                    Mode Mélangé (Aléatoire)
+                </button>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="app.startRevision('playlist', 'pinyin')" class="bg-white/10 hover:bg-white/20 text-white border border-white/10 py-2.5 px-2 rounded-xl text-xs font-semibold text-center transition">
+                        Pinyin
+                    </button>
+                    <button onclick="app.startRevision('playlist', 'hanzi')" class="bg-white/10 hover:bg-white/20 text-white border border-white/10 py-2.5 px-2 rounded-xl text-xs font-semibold text-center transition">
+                        Hanzi
+                    </button>
+                    <button onclick="app.startRevision('playlist', 'trad')" class="bg-white/10 hover:bg-white/20 text-white border border-white/10 py-2.5 px-2 rounded-xl text-xs font-semibold text-center transition">
+                        Traduction
+                    </button>
+                </div>
+            </div>
+
+            <!-- Preview of Cards inside this Playlist -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-slate-800">Cartes dans cette playlist</h3>
+                    <button onclick="app.openAddCardsToPlaylistModal()" class="text-xs font-semibold text-blue-600 hover:underline">+ Ajouter depuis le dictionnaire</button>
+                </div>
+                <div id="playlist-detail-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 max-h-[50vh] overflow-y-auto">
+                    <!-- Dynamic cards in playlist -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ADD / IMPORT VIEW -->
+        <section id="view-add-import" class="view-section hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h1 class="text-2xl font-bold text-slate-900">Ajouter & Importer du Vocabulaire</h1>
+                <button onclick="app.exportBackupJSON()" class="bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm transition self-start sm:self-auto">
+                    Exporter mes données (.json)
+                </button>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Manual Add Form -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <h2 class="text-lg font-bold text-blue-900 mb-4">Ajout Manuel</h2>
+                    <form id="add-card-form" onsubmit="app.addManualCard(event)" class="space-y-3">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Hanzi <span class="text-red-500">*</span></label>
+                                <input type="text" id="add-hanzi" required class="hanzi text-lg w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Pinyin <span class="text-red-500">*</span></label>
+                                <input type="text" id="add-pinyin" required class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Traduction <span class="text-red-500">*</span></label>
+                                <input type="text" id="add-trad" required class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Nature (ex: Verbe, Nom)</label>
+                                <input type="text" id="add-nature" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Formation (ex: Idéophonogramme)</label>
+                                <input type="text" id="add-formation" placeholder="Optionnel" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Origine / Étymologie</label>
+                                <input type="text" id="add-etymology" placeholder="Optionnel" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Exemple (Hanzi)</label>
+                            <input type="text" id="add-ex-hanzi" class="hanzi w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Exemple (Pinyin)</label>
+                            <input type="text" id="add-ex-pinyin" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Exemple (Français)</label>
+                            <input type="text" id="add-ex-fr" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 rounded-xl transition shadow-sm text-sm">
+                            Ajouter la carte
+                        </button>
+                    </form>
+                </div>
+
+                <!-- CSV & JSON Import -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col space-y-3">
+                    <div>
+                        <h2 class="text-lg font-bold text-blue-900">Import CSV ou JSON en Masse</h2>
+                        <p class="text-xs text-slate-500 mt-1">Détection automatique des doublons et proposition de création de playlist après chaque import.</p>
+                    </div>
+
+                    <!-- File Picker -->
+                    <div class="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-3 flex flex-col sm:flex-row items-center justify-between gap-2">
+                        <span class="text-xs text-slate-600 font-medium">Charger un fichier <code class="text-blue-700">.csv</code> ou <code class="text-blue-700">.json</code> :</span>
+                        <label class="cursor-pointer bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition">
+                            Choisir un fichier
+                            <input type="file" id="import-file-input" accept=".csv,.json,.txt" onchange="app.handleImportFile(event)" class="hidden">
+                        </label>
+                    </div>
+
+                    <div class="text-[11px] text-slate-500">
+                        Format CSV (séparateur <code class="bg-slate-100 px-1 rounded">;</code> ou <code class="bg-slate-100 px-1 rounded">,</code>) :
+                        <code class="bg-slate-100 p-1.5 rounded text-slate-800 break-all block mt-1">hanzi; pinyin; traduction; nature; exemple_hanzi; exemple_pinyin; exemple_fr; formation; etymologie</code>
+                    </div>
+
+                    <textarea id="csv-input" class="w-full flex-1 min-h-[160px] p-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-mono" placeholder='Collez ici du CSV ou du JSON...&#10;Ex CSV:&#10;水; shuǐ; eau; Nom; 喝水; hē shuǐ; boire de l&#39;eau; Pictogramme; Représente un cours d&#39;eau&#10;&#10;Ex JSON:&#10;[{"hanzi":"水","pinyin":"shuǐ","translation":"eau","nature":"Nom"}]'></textarea>
+                    
+                    <button onclick="app.importBulkData()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-xl transition shadow-sm text-sm">
+                        Importer dans Cloud
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- REVISION / FLASHCARD + DRAWING PAD VIEW -->
+        <section id="view-revision" class="view-section hidden flex flex-col items-center justify-start min-h-[75vh] max-w-4xl mx-auto space-y-4">
+            <!-- Top Bar -->
+            <div class="w-full flex justify-between items-center px-1">
+                <button onclick="app.endRevision()" class="text-slate-500 hover:text-slate-800 text-xs font-bold uppercase tracking-wider flex items-center space-x-1">
+                    <span>← Quitter</span>
+                </button>
+                <div class="text-xs font-bold text-slate-600 bg-white px-3 py-1 rounded-full shadow-sm border border-slate-200">
+                    <span id="rev-current">1</span> / <span id="rev-total">10</span>
+                </div>
+                <div id="rev-mode-badge" class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-blue-100 text-blue-800">
+                    Mode
+                </div>
+            </div>
+
+            <!-- Main Revision Area: Flashcard + Default Drawing Pad side by side on Desktop, stacked on Mobile -->
+            <div class="w-full grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                <!-- 3D Flashcard -->
+                <div class="flashcard perspective-1000 w-full h-72 sm:h-80 cursor-pointer" onclick="app.flipCard()">
+                    <div class="flashcard-inner relative w-full h-full transform-style-3d shadow-xl rounded-3xl">
+                        
+                        <!-- Recto (Front) -->
+                        <div id="card-front" class="absolute inset-0 backface-hidden bg-white rounded-3xl border border-slate-200 p-5 flex flex-col items-center justify-between text-center select-none">
+                            <div class="w-full flex items-center justify-between">
+                                <span class="w-6"></span>
+                                <div id="front-type" class="text-xs font-bold text-sky-600 uppercase tracking-widest">Nature</div>
+                                <button onclick="app.speakCurrentCard(event)" title="Écouter la prononciation" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 flex items-center justify-center text-xs transition">
+                                    🔊
+                                </button>
+                            </div>
+                            <div class="my-auto">
+                                <div id="front-main" class="text-4xl sm:text-6xl font-bold text-slate-800 mb-3">Principal</div>
+                                <div id="front-example" class="text-sm sm:text-base text-slate-500 font-medium px-3">Exemple masqué</div>
+                            </div>
+                            <div class="text-[11px] text-slate-400 font-medium">Toucher la carte pour retourner</div>
+                        </div>
+
+                        <!-- Verso (Back) -->
+                        <div id="card-back" class="absolute inset-0 backface-hidden bg-gradient-to-b from-blue-50 to-indigo-50 rounded-3xl border border-blue-200 rotate-y-180 p-5 flex flex-col items-center justify-between text-center overflow-y-auto">
+                            <div class="w-full flex justify-end">
+                                <button onclick="app.speakCurrentCard(event)" title="Écouter la prononciation" class="w-7 h-7 rounded-full bg-white hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center text-xs shadow-sm transition">
+                                    🔊
+                                </button>
+                            </div>
+                            <div class="w-full my-auto space-y-1.5">
+                                <div id="back-hanzi" class="hanzi text-4xl sm:text-5xl font-bold text-blue-950">Hanzi</div>
+                                <div id="back-pinyin" class="text-lg sm:text-xl font-bold text-indigo-600">Pinyin</div>
+                                <div id="back-trad" class="text-sm sm:text-base text-slate-700 font-medium">Traduction</div>
+                                
+                                <div id="back-meta" class="text-[11px] text-indigo-800/80 font-medium hidden"></div>
+
+                                <div id="back-example-box" class="w-full bg-white/85 backdrop-blur-sm p-2.5 rounded-2xl text-left border border-blue-100/80 mt-2 space-y-0.5">
+                                    <div class="flex items-center justify-between">
+                                        <div id="back-ex-hanzi" class="hanzi text-sm font-semibold text-slate-800"></div>
+                                        <button onclick="app.speakCurrentExample(event)" title="Écouter l'exemple" class="text-[11px] text-blue-600 hover:text-blue-800 px-1">🔊</button>
+                                    </div>
+                                    <div id="back-ex-pinyin" class="text-xs font-medium text-slate-600"></div>
+                                    <div id="back-ex-fr" class="text-xs italic text-slate-500"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- DEFAULT DRAWING PAD (Optional to use, visible by default) -->
+                <div class="bg-white rounded-3xl border border-slate-200 shadow-lg p-4 flex flex-col justify-between h-72 sm:h-80">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="flex items-center space-x-1.5">
+                            <span class="text-xs font-bold text-slate-700">Zone de tracé</span>
+                            <span class="text-[10px] text-slate-400">(facultatif)</span>
+                        </div>
+                        <div class="flex items-center space-x-1">
+                            <button onclick="app.toggleRevisionWatermark()" id="btn-rev-watermark" title="Afficher/masquer le modèle en filigrane" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold transition">
+                                Calque
+                            </button>
+                            <button onclick="app.revPad.undo()" title="Annuler le dernier trait" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition">
+                                ↩ Trait
+                            </button>
+                            <button onclick="app.revPad.clear()" title="Tout effacer" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[11px] font-semibold transition">
+                                Effacer
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="relative flex-1 w-full bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden flex items-center justify-center">
+                        <canvas id="rev-drawing-canvas" class="drawing-canvas w-full h-full block"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Evaluation Buttons (Revealed after flip) -->
+            <div id="mastery-controls" class="w-full max-w-xl opacity-0 pointer-events-none transition-all duration-300 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <button onclick="app.evaluateCard(0, event)" class="bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 px-2 rounded-xl text-xs font-bold shadow-sm transition">
+                    🟢 Maîtrisé
+                </button>
+                <button onclick="app.evaluateCard(1, event)" class="bg-teal-500 hover:bg-teal-600 text-white py-2.5 px-2 rounded-xl text-xs font-bold shadow-sm transition">
+                    🔵 À revoir
+                </button>
+                <button onclick="app.evaluateCard(2, event)" class="bg-amber-500 hover:bg-amber-600 text-white py-2.5 px-2 rounded-xl text-xs font-bold shadow-sm transition">
+                    🟡 J'hésite
+                </button>
+                <button onclick="app.evaluateCard(3, event)" class="bg-orange-500 hover:bg-orange-600 text-white py-2.5 px-2 rounded-xl text-xs font-bold shadow-sm transition">
+                    🟠 Difficile
+                </button>
+                <button onclick="app.evaluateCard(4, event)" class="bg-red-500 hover:bg-red-600 text-white py-2.5 px-2 rounded-xl text-xs font-bold shadow-sm transition">
+                    🔴 Non connu
+                </button>
+                <button onclick="app.evaluateCard(5, event)" class="bg-slate-400 hover:bg-slate-500 text-white py-2.5 px-2 rounded-xl text-xs font-bold shadow-sm transition">
+                    ⚪ Exclure
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MOBILE BOTTOM NAVIGATION BAR -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-40 px-2 py-1 shadow-lg">
+        <div class="grid grid-cols-4 text-center">
+            <button onclick="app.showView('dashboard')" id="mobile-nav-dashboard" class="mobile-nav-btn py-2 flex flex-col items-center justify-center text-blue-600 font-semibold text-[10px]">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                Tableau
+            </button>
+            <button onclick="app.showView('dictionary')" id="mobile-nav-dictionary" class="mobile-nav-btn py-2 flex flex-col items-center justify-center text-slate-500 font-medium text-[10px]">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                Dico
+            </button>
+            <button onclick="app.showView('playlists')" id="mobile-nav-playlists" class="mobile-nav-btn py-2 flex flex-col items-center justify-center text-slate-500 font-medium text-[10px]">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                Playlists
+            </button>
+            <button onclick="app.showView('add-import')" id="mobile-nav-add-import" class="mobile-nav-btn py-2 flex flex-col items-center justify-center text-slate-500 font-medium text-[10px]">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                Ajouter
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== MODALS ==================== -->
+
+    <!-- 1. New Playlist Modal (with immediate card selector) -->
+    <div id="modal-playlist" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl p-5 w-full max-w-lg space-y-4 max-h-[90vh] flex flex-col">
+            <h3 class="text-lg font-bold text-slate-900">Nouvelle Playlist</h3>
+            <input type="text" id="new-playlist-name" placeholder="Ex: Verbes de mouvement, Chapitre 3..." class="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+            
+            <div class="space-y-2 flex-1 overflow-hidden flex flex-col">
+                <div class="flex items-center justify-between">
+                    <label class="text-xs font-bold text-slate-700">Sélectionner des cartes à inclure (optionnel) :</label>
+                    <span class="text-xs font-semibold text-blue-600"><span id="create-pl-selected-count">0</span> choisie(s)</span>
+                </div>
+                <input type="text" id="create-pl-search" oninput="app.renderCreatePlaylistCardList()" placeholder="Filtrer par Hanzi, Pinyin ou Français..." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <div id="create-pl-cards-list" class="flex-1 min-h-[160px] max-h-60 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+                    <!-- Dynamic checkable cards -->
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-1">
+                <button onclick="app.closeModal('modal-playlist')" class="px-4 py-2 text-slate-600 text-xs font-semibold hover:bg-slate-100 rounded-xl transition">Annuler</button>
+                <button onclick="app.createPlaylist()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition">Créer la playlist</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Add Cards to Existing Playlist Modal -->
+    <div id="modal-add-to-playlist" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl p-5 w-full max-w-lg space-y-4 max-h-[90vh] flex flex-col">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Ajouter des cartes à « <span id="add-to-pl-title"></span> »</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Cochez les caractères depuis votre dictionnaire personnel (<span id="add-to-pl-selected-count" class="font-bold text-blue-600">0</span> sélectionné(s)).</p>
+            </div>
+            
+            <input type="text" id="add-to-pl-search" oninput="app.renderAddToPlaylistCardList()" placeholder="Rechercher par Hanzi, Pinyin ou Français..." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+            
+            <div id="add-to-pl-cards-list" class="flex-1 min-h-[200px] max-h-72 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+                <!-- Dynamic checkable cards -->
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-1">
+                <button onclick="app.closeModal('modal-add-to-playlist')" class="px-4 py-2 text-slate-600 text-xs font-semibold hover:bg-slate-100 rounded-xl transition">Annuler</button>
+                <button onclick="app.confirmAddCardsToPlaylist()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition">Ajouter la sélection</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. ALWAYS PROMPT: Create / Assign Playlist After Adding Cards -->
+    <div id="modal-prompt-playlist-after-add" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl p-5 w-full max-w-md space-y-4">
+            <div>
+                <span class="inline-block bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-1">Vocabulaire ajouté</span>
+                <h3 class="text-lg font-bold text-slate-900">Créer une playlist avec ces <span id="prompt-pl-count" class="text-blue-600">0</span> carte(s) ?</h3>
+                <p id="prompt-pl-preview" class="text-xs text-slate-500 mt-1 truncate"></p>
+            </div>
+
+            <!-- Option A: Create New Playlist -->
+            <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2">
+                <label class="block text-xs font-bold text-blue-950">Option 1 : Créer une nouvelle playlist</label>
+                <div class="flex gap-2">
+                    <input type="text" id="prompt-new-pl-name" placeholder="Nom de la nouvelle playlist..." class="flex-1 bg-white px-3 py-2 border border-blue-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button onclick="app.confirmPromptCreateNewPlaylist()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-xs font-semibold shrink-0 transition">
+                        Créer
+                    </button>
+                </div>
+            </div>
+
+            <!-- Option B: Add to Existing Playlist -->
+            <div id="prompt-existing-pl-box" class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                <label class="block text-xs font-bold text-slate-800">Option 2 : Ajouter à une playlist existante</label>
+                <div class="flex gap-2">
+                    <select id="prompt-existing-pl-select" class="flex-1 bg-white px-3 py-2 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <!-- Dynamic playlists -->
+                    </select>
+                    <button onclick="app.confirmPromptAddToExistingPlaylist()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-xs font-semibold shrink-0 transition">
+                        Ajouter
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex justify-end">
+                <button onclick="app.closeModal('modal-prompt-playlist-after-add')" class="px-4 py-2 text-slate-500 hover:bg-slate-100 rounded-xl text-xs font-semibold transition">
+                    Non merci, garder uniquement dans le dictionnaire
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. SMART DUPLICATE MANAGER MODAL -->
+    <div id="modal-duplicate-resolver" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-5 w-full max-w-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                    <span class="inline-block bg-amber-100 text-amber-800 text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-1">Doublon détecté</span>
+                    <h3 class="text-lg font-bold text-slate-900">Ce caractère existe déjà dans vos cartes</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Que souhaitez-vous faire pour <span id="dup-char-title" class="hanzi font-bold text-slate-800 text-sm"></span> ?</p>
+                </div>
+                <span id="dup-queue-badge" class="hidden text-[11px] font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full shrink-0"></span>
+            </div>
+
+            <!-- Side-by-Side Comparison -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <!-- Existing Card -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+                    <div class="font-bold text-slate-700 uppercase tracking-wider text-[10px] border-b border-slate-200 pb-1">
+                        Carte d'origine (déjà enregistrée)
+                    </div>
+                    <div id="dup-existing-details" class="space-y-1.5 text-slate-700"></div>
+                </div>
+
+                <!-- Incoming Card -->
+                <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-2">
+                    <div class="font-bold text-blue-800 uppercase tracking-wider text-[10px] border-b border-blue-200 pb-1">
+                        Nouvelle carte (à importer)
+                    </div>
+                    <div id="dup-new-details" class="space-y-1.5 text-slate-800"></div>
+                </div>
+            </div>
+
+            <!-- Apply to all remaining duplicates in batch -->
+            <div id="dup-apply-all-row" class="hidden flex items-center space-x-2 bg-amber-50/70 border border-amber-200 px-3 py-2 rounded-xl">
+                <input type="checkbox" id="dup-apply-all-checkbox" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                <label for="dup-apply-all-checkbox" class="text-xs font-medium text-slate-700 cursor-pointer">
+                    Appliquer ce choix aux <span id="dup-remaining-count" class="font-bold">0</span> doublon(s) suivant(s) de cet import
+                </label>
+            </div>
+
+            <!-- 3 Resolution Actions -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                <button onclick="app.resolveCurrentDuplicate('replace')" class="bg-amber-500 hover:bg-amber-600 text-white py-2.5 px-3 rounded-xl text-xs font-bold shadow-sm transition text-center">
+                    Remplacer l'origine
+                    <span class="block text-[10px] font-normal opacity-90">Écrase avec le nouveau</span>
+                </button>
+                <button onclick="app.resolveCurrentDuplicate('merge')" class="bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-3 rounded-xl text-xs font-bold shadow-sm transition text-center">
+                    Fusionner
+                    <span class="block text-[10px] font-normal opacity-90">Complète l'ancien avec les ajouts</span>
+                </button>
+                <button onclick="app.resolveCurrentDuplicate('skip')" class="bg-slate-200 hover:bg-slate-300 text-slate-800 py-2.5 px-3 rounded-xl text-xs font-bold transition text-center">
+                    Ne pas ajouter
+                    <span class="block text-[10px] font-normal text-slate-600">Garde uniquement l'origine</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. EDIT EXISTING CARD MODAL -->
+    <div id="modal-edit-card" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl p-5 w-full max-w-lg space-y-3 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-slate-900">Modifier la carte</h3>
+                <button onclick="app.closeModal('modal-edit-card')" class="text-slate-400 hover:text-slate-600 text-sm font-bold px-2">✕</button>
+            </div>
+            <form id="edit-card-form" onsubmit="app.saveEditedCard(event)" class="space-y-3">
+                <input type="hidden" id="edit-card-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Hanzi *</label>
+                        <input type="text" id="edit-hanzi" required class="hanzi text-lg w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Pinyin *</label>
+                        <input type="text" id="edit-pinyin" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Traduction *</label>
+                        <input type="text" id="edit-trad" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Nature</label>
+                        <input type="text" id="edit-nature" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Formation (Liùshū)</label>
+                        <input type="text" id="edit-formation" placeholder="ex: Idéophonogramme" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Niveau de maîtrise</label>
+                        <select id="edit-mastery" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-medium bg-white">
+                            <option value="0">0 - Je connais (Maîtrisé)</option>
+                            <option value="1">1 - Connu, à revoir</option>
+                            <option value="2">2 - Connu, hésitant</option>
+                            <option value="3">3 - Mal connu</option>
+                            <option value="4">4 - Inconnu, à savoir</option>
+                            <option value="5">5 - Ignoré (Exclu)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Origine / Étymologie</label>
+                    <textarea id="edit-etymology" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Exemple (Hanzi)</label>
+                    <input type="text" id="edit-ex-hanzi" class="hanzi w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Exemple (Pinyin)</label>
+                        <input type="text" id="edit-ex-pinyin" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Exemple (Français)</label>
+                        <input type="text" id="edit-ex-fr" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" onclick="app.closeModal('modal-edit-card')" class="px-4 py-2 text-slate-600 text-xs font-semibold hover:bg-slate-100 rounded-xl transition">Annuler</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. ENCYCLOPEDIC CHARACTER SHEET MODAL (STROKE ORDER + DRAWING PAD + ETYMOLOGY) -->
+    <div id="modal-encyclo-detail" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+        <div class="bg-white rounded-3xl shadow-2xl p-5 w-full max-w-3xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center space-x-3">
+                    <div id="encyclo-modal-char" class="hanzi text-5xl font-bold text-blue-950 bg-blue-50 border border-blue-200 w-16 h-16 rounded-2xl flex items-center justify-center">字</div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span id="encyclo-modal-pinyin" class="text-xl font-bold text-indigo-600">zì</span>
+                            <button onclick="app.speakEncycloChar()" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-blue-100 text-slate-700 flex items-center justify-center text-xs transition" title="Écouter">🔊</button>
+                        </div>
+                        <p id="encyclo-modal-meaning" class="text-sm text-slate-700 font-medium mt-0.5"></p>
+                    </div>
+                </div>
+                <button onclick="app.closeModal('modal-encyclo-detail')" class="text-slate-400 hover:text-slate-700 text-base font-bold px-2 py-1">✕</button>
+            </div>
+
+            <!-- Multi-character selector tabs if searching a 2+ character word -->
+            <div id="encyclo-char-switcher" class="hidden flex items-center space-x-1.5 bg-slate-100 p-1.5 rounded-xl">
+                <span class="text-[11px] font-bold text-slate-500 px-2">Caractères du mot :</span>
+                <div id="encyclo-char-switcher-btns" class="flex gap-1"></div>
+            </div>
+
+            <!-- Stroke Order Animation + Freehand Practice Pad -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Left: Animated Stroke Order -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex flex-col items-center justify-between">
+                    <div class="w-full flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-slate-700">Ordre des traits</span>
+                        <div class="flex gap-1">
+                            <button onclick="app.animateEncycloWriter()" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-semibold transition">▶ Animer</button>
+                            <button onclick="app.quizEncycloWriter()" class="px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 rounded-lg text-[11px] font-semibold transition">Tracer guidé</button>
+                        </div>
+                    </div>
+                    <div id="encyclo-writer-target" class="w-44 h-44 bg-white rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden"></div>
+                    <p id="encyclo-writer-hint" class="text-[11px] text-slate-400 mt-2 text-center">Cliquez sur « Animer » pour voir l'ordre des traits.</p>
+                </div>
+
+                <!-- Right: Freehand Drawing Pad -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex flex-col justify-between">
+                    <div class="w-full flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-slate-700">S'entraîner à dessiner</span>
+                        <div class="flex gap-1">
+                            <button onclick="app.encycloPad.undo()" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-semibold transition">↩ Trait</button>
+                            <button onclick="app.encycloPad.clear()" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-[11px] font-semibold transition">Effacer</button>
+                        </div>
+                    </div>
+                    <div class="w-44 h-44 mx-auto bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <canvas id="encyclo-drawing-canvas" class="drawing-canvas w-full h-full block"></canvas>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2 text-center">Zone libre au doigt ou à la souris</p>
+                </div>
+            </div>
+
+            <!-- Linguistic & Etymological Details -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div class="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">Clé / Radical</span>
+                        <span id="encyclo-modal-radical" class="font-bold text-slate-800 text-sm">-</span>
+                    </div>
+                    <div class="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">Nature / Structure</span>
+                        <span id="encyclo-modal-structure" class="font-bold text-slate-800 text-sm">-</span>
+                    </div>
+                    <div class="bg-white p-2.5 rounded-xl border border-slate-200/80 col-span-2 sm:col-span-1">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">Formation (Liùshū)</span>
+                        <span id="encyclo-modal-formation" class="font-bold text-indigo-700 text-xs">-</span>
+                    </div>
+                </div>
+
+                <div id="encyclo-modal-components-box" class="hidden bg-indigo-50/70 border border-indigo-100 p-2.5 rounded-xl text-indigo-950 font-medium"></div>
+
+                <div class="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase block">Origine & Étymologie</span>
+                    <p id="encyclo-modal-etymology" class="text-slate-700 leading-relaxed">-</p>
+                </div>
+            </div>
+
+            <!-- Action Footer: Add to Revision Deck (Separate from Dictionary) -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-2 pt-1">
+                <span id="encyclo-already-in-deck-badge" class="text-xs font-semibold text-slate-500"></span>
+                <div class="flex gap-2 w-full sm:w-auto justify-end">
+                    <button onclick="app.closeModal('modal-encyclo-detail')" class="px-4 py-2.5 text-slate-600 text-xs font-semibold hover:bg-slate-100 rounded-xl transition">Fermer</button>
+                    <button onclick="app.addEncycloEntryToMyCards()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition">
+                        + Ajouter à mes cartes de révision
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mastery Modal -->
+    <div id="modal-mastery" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl p-5 w-full max-w-sm space-y-4">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900"><span id="mastery-modal-title"></span></h3>
+                <p class="text-slate-500 text-xs mt-1"><span id="mastery-modal-count" class="font-bold text-blue-600">0</span> cartes disponibles.</p>
+            </div>
+            
+            <div class="space-y-2">
+                <button onclick="app.startRevision('mastery', 'melange')" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-2.5 px-4 rounded-xl font-bold text-xs shadow-sm">Mode Mélangé</button>
+                <button onclick="app.startRevision('mastery', 'pinyin')" class="w-full bg-indigo-50 text-indigo-700 py-2.5 px-4 rounded-xl font-semibold text-xs border border-indigo-100">Mode Pinyin</button>
+                <button onclick="app.startRevision('mastery', 'hanzi')" class="w-full bg-sky-50 text-sky-700 py-2.5 px-4 rounded-xl font-semibold text-xs border border-sky-100">Mode Hanzi</button>
+                <button onclick="app.startRevision('mastery', 'trad')" class="w-full bg-blue-50 text-blue-700 py-2.5 px-4 rounded-xl font-semibold text-xs border border-blue-100">Mode Traduction</button>
+            </div>
+
+            <div class="flex justify-end">
+                <button onclick="app.closeModal('modal-mastery')" class="px-4 py-2 text-slate-500 text-xs font-semibold hover:bg-slate-100 rounded-xl transition">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Add to Playlist Modal (from Dictionary selection) -->
+    <div id="modal-bulk-playlist" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl p-5 w-full max-w-sm space-y-4">
+            <h3 class="text-lg font-bold text-slate-900">Ajouter à une Playlist</h3>
+            <p class="text-xs text-slate-600">Ajouter les <span id="bulk-target-count" class="font-bold text-blue-600"></span> cartes sélectionnées :</p>
+            <select id="bulk-playlist-select" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                <!-- Dynamic Options -->
+            </select>
+            <div class="flex justify-end space-x-2">
+                <button onclick="app.closeModal('modal-bulk-playlist')" class="px-4 py-2 text-slate-600 text-xs font-semibold hover:bg-slate-100 rounded-xl transition">Annuler</button>
+                <button onclick="app.bulkAddToPlaylist()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition">Ajouter</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto md:w-80 z-50 pointer-events-none space-y-2"></div>
+
+    <!-- APPLICATION SCRIPT & FIREBASE SERVICES -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            signInAnonymously, 
+            signInWithCustomToken, 
+            onAuthStateChanged 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            setDoc, 
+            onSnapshot 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase Setup (Preserved from original app)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'hanzimaster-app';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : {
+                apiKey: "demo-api-key",
+                authDomain: "demo.firebaseapp.com",
+                projectId: "demo-project",
+                storageBucket: "demo.appspot.com",
+                messagingSenderId: "000000000",
+                appId: "1:000000000:web:000000000"
+            };
+
+        const firebaseApp = initializeApp(firebaseConfig);
+        const auth = getAuth(firebaseApp);
+        const db = getFirestore(firebaseApp);
+
+        const MASTERY_LABELS = [
+            "Je connais (Maîtrisé)",
+            "Connu, à revoir",
+            "Connu, hésitant",
+            "Mal connu",
+            "Inconnu, à savoir",
+            "Ignoré (Exclu)"
+        ];
+        
+        const MASTERY_COLORS = [
+            "bg-emerald-100 text-emerald-800 border-emerald-200",
+            "bg-teal-100 text-teal-800 border-teal-200",
+            "bg-amber-100 text-amber-800 border-amber-200",
+            "bg-orange-100 text-orange-800 border-orange-200",
+            "bg-red-100 text-red-800 border-red-200",
+            "bg-slate-100 text-slate-600 border-slate-200"
+        ];
+
+        // --- REUSABLE DRAWING PAD CLASS (Touch + Mouse, Undo Stroke, Clear, Tianzi Ge Grid, Optional Watermark) ---
+        class DrawingPad {
+            constructor(canvasId) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
+                this.strokes = []; // Array of stroke arrays: [[{x, y}, ...], ...] normalized 0..1
+                this.currentStroke = null;
+                this.isDrawing = false;
+                this.watermarkText = '';
+                this.showWatermark = false;
+
+                if (this.canvas) {
+                    this.bindEvents();
+                    window.addEventListener('resize', () => this.resize());
+                }
+            }
+
+            resize() {
+                if (!this.canvas) return;
+                const rect = this.canvas.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0) return;
+                const dpr = window.devicePixelRatio || 1;
+                this.canvas.width = rect.width * dpr;
+                this.canvas.height = rect.height * dpr;
+                this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+                this.ctx.scale(dpr, dpr);
+                this.redraw();
+            }
+
+            setWatermark(text, visible) {
+                this.watermarkText = text || '';
+                if (typeof visible === 'boolean') this.showWatermark = visible;
+                this.redraw();
+            }
+
+            getNormalizedPos(clientX, clientY) {
+                const rect = this.canvas.getBoundingClientRect();
+                return {
+                    x: (clientX - rect.left) / rect.width,
+                    y: (clientY - rect.top) / rect.height
+                };
+            }
+
+            bindEvents() {
+                // Mouse events
+                this.canvas.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    this.startStroke(this.getNormalizedPos(e.clientX, e.clientY));
+                });
+                this.canvas.addEventListener('mousemove', (e) => {
+                    if (!this.isDrawing) return;
+                    e.preventDefault();
+                    this.continueStroke(this.getNormalizedPos(e.clientX, e.clientY));
+                });
+                window.addEventListener('mouseup', () => {
+                    if (this.isDrawing) this.endStroke();
+                });
+
+                // Touch events
+                this.canvas.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 0) {
+                        e.preventDefault();
+                        const t = e.touches[0];
+                        this.startStroke(this.getNormalizedPos(t.clientX, t.clientY));
+                    }
+                }, { passive: false });
+
+                this.canvas.addEventListener('touchmove', (e) => {
+                    if (!this.isDrawing || e.touches.length === 0) return;
+                    e.preventDefault();
+                    const t = e.touches[0];
+                    this.continueStroke(this.getNormalizedPos(t.clientX, t.clientY));
+                }, { passive: false });
+
+                this.canvas.addEventListener('touchend', (e) => {
+                    if (this.isDrawing) {
+                        e.preventDefault();
+                        this.endStroke();
+                    }
+                }, { passive: false });
+            }
+
+            startStroke(pos) {
+                this.isDrawing = true;
+                this.currentStroke = [pos];
+                this.strokes.push(this.currentStroke);
+                this.redraw();
+            }
+
+            continueStroke(pos) {
+                if (!this.isDrawing || !this.currentStroke) return;
+                this.currentStroke.push(pos);
+                this.redraw();
+            }
+
+            endStroke() {
+                this.isDrawing = false;
+                this.currentStroke = null;
+            }
+
+            undo() {
+                if (this.strokes.length > 0) {
+                    this.strokes.pop();
+                    this.redraw();
+                }
+            }
+
+            clear() {
+                this.strokes = [];
+                this.currentStroke = null;
+                this.isDrawing = false;
+                this.redraw();
+            }
+
+            redraw() {
+                if (!this.canvas || !this.ctx) return;
+                const rect = this.canvas.getBoundingClientRect();
+                const w = rect.width;
+                const h = rect.height;
+                if (w === 0 || h === 0) return;
+
+                this.ctx.clearRect(0, 0, w, h);
+
+                // Draw Tianzi Ge (Chinese character practice grid)
+                this.ctx.save();
+                this.ctx.strokeStyle = '#e2e8f0';
+                this.ctx.lineWidth = 1;
+                this.ctx.setLineDash([4, 4]);
+
+                // Vertical & Horizontal center lines
+                this.ctx.beginPath();
+                this.ctx.moveTo(w / 2, 0);
+                this.ctx.lineTo(w / 2, h);
+                this.ctx.moveTo(0, h / 2);
+                this.ctx.lineTo(w, h / 2);
+                // Diagonals
+                this.ctx.moveTo(0, 0);
+                this.ctx.lineTo(w, h);
+                this.ctx.moveTo(w, 0);
+                this.ctx.lineTo(0, h);
+                this.ctx.stroke();
+                this.ctx.restore();
+
+                // Optional Watermark Hanzi
+                if (this.showWatermark && this.watermarkText) {
+                    this.ctx.save();
+                    const fontSize = Math.min(w, h) * 0.65;
+                    this.ctx.font = `bold ${fontSize}px KaiTi, STKaiti, BiauKai, serif`;
+                    this.ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    this.ctx.fillText(this.watermarkText, w / 2, h / 2 + fontSize * 0.05);
+                    this.ctx.restore();
+                }
+
+                // Draw user strokes
+                this.ctx.save();
+                this.ctx.strokeStyle = '#0f172a';
+                this.ctx.lineWidth = Math.max(3.5, Math.min(w, h) * 0.022);
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+
+                for (const stroke of this.strokes) {
+                    if (stroke.length === 0) continue;
+                    this.ctx.beginPath();
+                    if (stroke.length === 1) {
+                        const x = stroke[0].x * w;
+                        const y = stroke[0].y * h;
+                        this.ctx.arc(x, y, this.ctx.lineWidth / 2, 0, Math.PI * 2);
+                        this.ctx.fillStyle = '#0f172a';
+                        this.ctx.fill();
+                    } else {
+                        this.ctx.moveTo(stroke[0].x * w, stroke[0].y * h);
+                        for (let i = 1; i < stroke.length; i++) {
+                            this.ctx.lineTo(stroke[i].x * w, stroke[i].y * h);
+                        }
+                        this.ctx.stroke();
+                    }
+                }
+                this.ctx.restore();
+            }
+        }
+
+        // --- PINYIN NORMALIZATION HELPER (for accent-insensitive search) ---
+        function normalizePinyin(str) {
+            if (!str) return '';
+            return str.toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/ü/g, 'u')
+                .replace(/[1-5\s']/g, '');
+        }
+
+        // --- IDS STRUCTURE DECODER ---
+        function decodeIDS(ids) {
+            if (!ids) return 'Caractère simple';
+            const map = {
+                '⿰': 'Gauche / Droite',
+                '⿱': 'Haut / Bas',
+                '⿲': 'Tripartite horizontal',
+                '⿳': 'Tripartite vertical',
+                '⿴': 'Encadrement complet',
+                '⿵': 'Encadrement par le haut',
+                '⿶': 'Encadrement par le bas',
+                '⿷': 'Encadrement par la gauche',
+                '⿸': 'Encadrement haut-gauche',
+                '⿹': 'Encadrement haut-droite',
+                '⿺': 'Encadrement bas-gauche',
+                '⿻': 'Superposition'
+            };
+            const first = ids[0];
+            if (map[first]) {
+                const parts = [...ids.slice(1)].filter(c => c !== '？');
+                return `${map[first]} (${parts.join(' + ')})`;
+            }
+            return 'Structure simple / indivisible';
+        }
+
+        // --- MAIN APPLICATION ---
+        window.app = {
+            db: db,
+            auth: auth,
+            appId: appId,
+            user: null,
+            useLocalFallback: false,
+            unsubscribeSnapshot: null,
+            
+            data: {
+                cards: [],
+                playlists: []
+            },
+
+            // Independent Encyclopedic Dictionary State
+            encyclo: {
+                loaded: false,
+                loading: false,
+                entries: [], // Array from makemeahanzi dictionary.txt
+                byChar: new Map(),
+                activeWord: '',
+                activeChar: '',
+                activeEntry: null,
+                writerInstance: null
+            },
+
+            revPad: null,
+            encycloPad: null,
+
+            state: {
+                currentView: 'dashboard',
+                dictTab: 'my-cards',
+                currentPlaylistId: null,
+                currentMasteryLevel: null,
+                revCards: [],
+                revIndex: 0,
+                revMode: 'hanzi',
+                isFlipped: false,
+                showRevWatermark: false,
+                dictFilter: 'all',
+                dictDisplayMode: 'all',
+                selectedCardIds: new Set(),
+                visibleCardIds: [],
+                // Playlist creation / addition temp sets
+                createPlSelectedIds: new Set(),
+                addToPlSelectedIds: new Set(),
+                lastAddedCardIds: [],
+                // Duplicate resolution queue
+                dupResolveCallback: null,
+                dupBatchChoice: null
+            },
+
+            async init() {
+                this.revPad = new DrawingPad('rev-drawing-canvas');
+                this.encycloPad = new DrawingPad('encyclo-drawing-canvas');
+
+                this.updateSyncBadge('connecting', 'Connexion...');
+
+                // Check if demo config is active without custom token
+                const isDemoConfig = firebaseConfig.apiKey === "demo-api-key";
+                if (isDemoConfig && typeof __initial_auth_token === 'undefined') {
+                    this.enableLocalFallbackMode();
+                    this.showView('dashboard');
+                    return;
+                }
+
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (err) {
+                    console.warn("Firebase Auth fallback to local storage:", err);
+                    this.enableLocalFallbackMode();
+                    this.showView('dashboard');
+                    return;
+                }
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        this.user = user;
+                        document.getElementById('user-uid-display').textContent = user.uid;
+                        this.listenToCloudData();
+                    } else {
+                        this.enableLocalFallbackMode();
+                    }
+                });
+
+                this.showView('dashboard');
+            },
+
+            enableLocalFallbackMode() {
+                this.useLocalFallback = true;
+                this.updateSyncBadge('connected', 'Sauvegarde Locale ✅');
+                document.getElementById('user-uid-display').textContent = 'Mode Local (Navigateur)';
+                const saved = localStorage.getItem('hanzimaster_local_data');
+                if (saved) {
+                    try {
+                        const parsed = JSON.parse(saved);
+                        this.data.cards = parsed.cards || [];
+                        this.data.playlists = parsed.playlists || [];
+                    } catch (e) {
+                        this.seedDefaultData();
+                    }
+                } else {
+                    this.seedDefaultData();
+                }
+                this.refreshCurrentView();
+            },
+
+            getUserDocRef() {
+                if (!this.user) return null;
+                return doc(db, 'artifacts', appId, 'users', this.user.uid, 'userData', 'main');
+            },
+
+            listenToCloudData() {
+                const docRef = this.getUserDocRef();
+                if (!docRef) return;
+
+                this.updateSyncBadge('syncing', 'Synchro...');
+
+                this.unsubscribeSnapshot = onSnapshot(docRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const cloudData = docSnap.data();
+                        this.data.cards = cloudData.cards || [];
+                        this.data.playlists = cloudData.playlists || [];
+                        // Mirror locally for extra safety
+                        localStorage.setItem('hanzimaster_local_data', JSON.stringify(this.data));
+                        this.updateSyncBadge('connected', 'Cloud Synch. ✅');
+                    } else {
+                        this.seedDefaultData();
+                    }
+                    this.refreshCurrentView();
+                }, (error) => {
+                    console.error("Firestore error:", error);
+                    this.enableLocalFallbackMode();
+                });
+            },
+
+            async saveData() {
+                // Always mirror to localStorage
+                localStorage.setItem('hanzimaster_local_data', JSON.stringify(this.data));
+
+                if (this.useLocalFallback || !this.user) {
+                    this.updateSyncBadge('connected', 'Sauvegardé ✅');
+                    return;
+                }
+
+                const docRef = this.getUserDocRef();
+                if (!docRef) return;
+
+                this.updateSyncBadge('syncing', 'Sauvegarde...');
+                try {
+                    await setDoc(docRef, {
+                        cards: this.data.cards,
+                        playlists: this.data.playlists,
+                        updatedAt: new Date().toISOString()
+                    });
+                    this.updateSyncBadge('connected', 'Cloud Synch. ✅');
+                } catch (e) {
+                    console.error("Save error:", e);
+                    this.updateSyncBadge('error', 'Erreur Sauvegarde');
+                }
+            },
+
+            updateSyncBadge(status, text) {
+                const badge = document.getElementById('sync-status');
+                const dot = document.getElementById('sync-dot');
+                if (badge) badge.textContent = text;
+                
+                if (dot) {
+                    dot.className = 'inline-block w-2 h-2 rounded-full ';
+                    if (status === 'connected') dot.className += 'bg-emerald-400';
+                    else if (status === 'syncing') dot.className += 'bg-sky-400 animate-pulse';
+                    else if (status === 'connecting') dot.className += 'bg-amber-400 animate-ping';
+                    else dot.className += 'bg-red-400';
+                }
+            },
+
+            showToast(message) {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                toast.className = 'toast-animate bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-semibold flex items-center justify-between border border-slate-700 pointer-events-auto';
+                toast.innerHTML = `<span>${message}</span>`;
+                container.appendChild(toast);
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transition = 'opacity 0.3s ease';
+                    setTimeout(() => toast.remove(), 300);
+                }, 3000);
+            },
+
+            // --- AUDIO PRONUNCIATION (Web Speech API) ---
+            speakChinese(text) {
+                if (!text) return;
+                if (!('speechSynthesis' in window)) {
+                    this.showToast("Audio non supporté par ce navigateur.");
+                    return;
+                }
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'zh-CN';
+                utter.rate = 0.9;
+                window.speechSynthesis.speak(utter);
+            },
+
+            speakCurrentCard(e) {
+                if (e) e.stopPropagation();
+                const card = this.state.revCards[this.state.revIndex];
+                if (card) this.speakChinese(card.hanzi);
+            },
+
+            speakCurrentExample(e) {
+                if (e) e.stopPropagation();
+                const card = this.state.revCards[this.state.revIndex];
+                if (card && card.example_hanzi) this.speakChinese(card.example_hanzi);
+            },
+
+            speakEncycloChar() {
+                if (this.encyclo.activeWord) this.speakChinese(this.encyclo.activeWord);
+            },
+
+            // --- NAVIGATION ---
+            showView(viewId) {
+                document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+                const targetView = document.getElementById('view-' + viewId);
+                if (targetView) targetView.classList.remove('hidden');
+                
+                this.state.currentView = viewId;
+                window.scrollTo(0, 0);
+
+                // Mobile nav highlight
+                document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+                    btn.classList.remove('text-blue-600', 'font-semibold');
+                    btn.classList.add('text-slate-500', 'font-medium');
+                });
+                const activeMobileBtn = document.getElementById(`mobile-nav-${viewId}`);
+                if (activeMobileBtn) {
+                    activeMobileBtn.classList.remove('text-slate-500', 'font-medium');
+                    activeMobileBtn.classList.add('text-blue-600', 'font-semibold');
+                }
+
+                if (viewId === 'dictionary') {
+                    this.state.selectedCardIds.clear();
+                }
+
+                this.refreshCurrentView();
+
+                if (viewId === 'revision' && this.revPad) {
+                    setTimeout(() => this.revPad.resize(), 40);
+                }
+            },
+
+            refreshCurrentView() {
+                const v = this.state.currentView;
+                const countBadge = document.getElementById('my-cards-tab-count');
+                if (countBadge) countBadge.textContent = this.data.cards.length;
+
+                if (v === 'dashboard') this.renderDashboard();
+                if (v === 'playlists') this.renderPlaylists();
+                if (v === 'playlist-detail') this.renderPlaylistDetail();
+                if (v === 'dictionary') {
+                    if (this.state.dictTab === 'my-cards') this.renderDictionary();
+                }
+            },
+
+            // --- DASHBOARD ---
+            renderDashboard() {
+                const generalCards = this.data.cards.filter(c => c.mastery !== 5);
+                document.getElementById('general-bundle-count').textContent = generalCards.length;
+
+                const stats = [0, 0, 0, 0, 0, 0];
+                this.data.cards.forEach(c => {
+                    const m = (c.mastery >= 0 && c.mastery <= 5) ? c.mastery : 4;
+                    stats[m]++;
+                });
+
+                const statsHtml = MASTERY_LABELS.map((label, i) => `
+                    <div onclick="app.openMasteryModal(${i})" class="bg-white p-3 rounded-2xl border ${MASTERY_COLORS[i].split(' ')[2]} shadow-sm cursor-pointer hover:shadow-md transition active:scale-[0.98] flex flex-col justify-between">
+                        <span class="text-[11px] font-bold text-slate-600 truncate mb-2">${label}</span>
+                        <div class="flex items-center justify-between">
+                            <span class="text-xl font-extrabold text-slate-800">${stats[i]}</span>
+                            <span class="w-2.5 h-2.5 rounded-full ${MASTERY_COLORS[i].split(' ')[0]}"></span>
+                        </div>
+                    </div>
+                `).join('');
+                
+                document.getElementById('stats-container').innerHTML = statsHtml;
+            },
+
+            // --- PLAYLISTS (FULL CRUD + CARD PICKER) ---
+            renderPlaylists() {
+                const container = document.getElementById('playlists-container');
+                if (this.data.playlists.length === 0) {
+                    container.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">Aucune playlist disponible. Créez-en une avec le bouton « + Nouvelle Playlist » !</div>`;
+                    return;
+                }
+
+                container.innerHTML = this.data.playlists.map(pl => {
+                    const validCount = (pl.cardIds || []).filter(id => this.data.cards.some(c => c.id === id)).length;
+                    return `
+                        <div onclick="app.openPlaylist('${pl.id}')" class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm hover:border-blue-400 transition cursor-pointer active:scale-[0.98] flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-slate-900">${pl.name}</h3>
+                                <p class="text-slate-400 text-xs mt-0.5">${validCount} carte(s)</p>
+                            </div>
+                            <span class="text-blue-600 text-sm font-bold">Ouvrir →</span>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            openCreatePlaylistModal() {
+                document.getElementById('new-playlist-name').value = '';
+                document.getElementById('create-pl-search').value = '';
+                this.state.createPlSelectedIds.clear();
+                this.renderCreatePlaylistCardList();
+                document.getElementById('modal-playlist').classList.remove('hidden');
+                document.getElementById('modal-playlist').classList.add('flex');
+            },
+
+            renderCreatePlaylistCardList() {
+                const query = document.getElementById('create-pl-search').value.trim().toLowerCase();
+                const normQuery = normalizePinyin(query);
+                document.getElementById('create-pl-selected-count').textContent = this.state.createPlSelectedIds.size;
+
+                const filtered = this.data.cards.filter(c => {
+                    if (!query) return true;
+                    return c.hanzi.includes(query) ||
+                           normalizePinyin(c.pinyin).includes(normQuery) ||
+                           c.translation.toLowerCase().includes(query);
+                });
+
+                const listEl = document.getElementById('create-pl-cards-list');
+                if (filtered.length === 0) {
+                    listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Aucune carte correspondante.</div>`;
+                    return;
+                }
+
+                listEl.innerHTML = filtered.map(c => {
+                    const checked = this.state.createPlSelectedIds.has(c.id);
+                    return `
+                        <label class="flex items-center justify-between px-3 py-2 hover:bg-slate-50 cursor-pointer text-xs">
+                            <div class="flex items-center space-x-2.5">
+                                <input type="checkbox" ${checked ? 'checked' : ''} onchange="app.toggleCreatePlCard('${c.id}', this.checked)" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                                <span class="hanzi text-base font-bold text-slate-900">${c.hanzi}</span>
+                                <span class="font-semibold text-indigo-600">${c.pinyin}</span>
+                            </div>
+                            <span class="text-slate-500 truncate max-w-[140px]">${c.translation}</span>
+                        </label>
+                    `;
+                }).join('');
+            },
+
+            toggleCreatePlCard(id, checked) {
+                if (checked) this.state.createPlSelectedIds.add(id);
+                else this.state.createPlSelectedIds.delete(id);
+                document.getElementById('create-pl-selected-count').textContent = this.state.createPlSelectedIds.size;
+            },
+
+            createPlaylist() {
+                const name = document.getElementById('new-playlist-name').value.trim();
+                if (!name) {
+                    this.showToast("Veuillez entrer un nom de playlist.");
+                    return;
+                }
+                
+                const newPlaylist = {
+                    id: 'pl_' + Date.now(),
+                    name: name,
+                    cardIds: Array.from(this.state.createPlSelectedIds)
+                };
+                this.data.playlists.push(newPlaylist);
+                this.saveData();
+                this.closeModal('modal-playlist');
+                this.showToast(`Playlist "${name}" créée (${newPlaylist.cardIds.length} carte(s))`);
+                this.renderPlaylists();
+            },
+
+            openPlaylist(id) {
+                this.state.currentPlaylistId = id;
+                this.showView('playlist-detail');
+            },
+
+            renderPlaylistDetail() {
+                const pl = this.data.playlists.find(p => p.id === this.state.currentPlaylistId);
+                if (!pl) return;
+
+                if (!pl.cardIds) pl.cardIds = [];
+                const cardsInPl = this.data.cards.filter(c => pl.cardIds.includes(c.id));
+
+                document.getElementById('playlist-detail-name').textContent = pl.name;
+                document.getElementById('playlist-detail-count').textContent = cardsInPl.length;
+
+                const grid = document.getElementById('playlist-detail-cards-grid');
+                if (cardsInPl.length === 0) {
+                    grid.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-xs">Cette playlist est vide. Cliquez sur « + Ajouter des cartes » pour la remplir.</div>`;
+                    return;
+                }
+
+                grid.innerHTML = cardsInPl.map(c => `
+                    <div class="relative bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-col items-center text-center group">
+                        <button onclick="app.removeSingleCardFromCurrentPlaylist('${c.id}')" title="Retirer de la playlist" class="absolute top-1.5 right-1.5 text-slate-400 hover:text-red-600 text-xs font-bold px-1 rounded">✕</button>
+                        <button onclick="app.speakChinese('${c.hanzi.replace(/'/g, "\\'")}')" title="Écouter" class="absolute top-1.5 left-1.5 text-slate-400 hover:text-blue-600 text-[11px]">🔊</button>
+                        <div class="hanzi text-2xl font-bold text-slate-900 mt-2">${c.hanzi}</div>
+                        <div class="text-[11px] font-semibold text-indigo-600">${c.pinyin}</div>
+                        <div class="text-[11px] text-slate-500 truncate w-full">${c.translation}</div>
+                    </div>
+                `).join('');
+            },
+
+            renameCurrentPlaylist() {
+                const pl = this.data.playlists.find(p => p.id === this.state.currentPlaylistId);
+                if (!pl) return;
+                const newName = prompt("Nouveau nom de la playlist :", pl.name);
+                if (newName && newName.trim()) {
+                    pl.name = newName.trim();
+                    this.saveData();
+                    this.renderPlaylistDetail();
+                    this.showToast("Playlist renommée");
+                }
+            },
+
+            removeSingleCardFromCurrentPlaylist(cardId) {
+                const pl = this.data.playlists.find(p => p.id === this.state.currentPlaylistId);
+                if (!pl || !pl.cardIds) return;
+                pl.cardIds = pl.cardIds.filter(id => id !== cardId);
+                this.saveData();
+                this.renderPlaylistDetail();
+                this.showToast("Carte retirée de la playlist");
+            },
+
+            openAddCardsToPlaylistModal() {
+                const pl = this.data.playlists.find(p => p.id === this.state.currentPlaylistId);
+                if (!pl) return;
+                document.getElementById('add-to-pl-title').textContent = pl.name;
+                document.getElementById('add-to-pl-search').value = '';
+                this.state.addToPlSelectedIds.clear();
+                this.renderAddToPlaylistCardList();
+                document.getElementById('modal-add-to-playlist').classList.remove('hidden');
+                document.getElementById('modal-add-to-playlist').classList.add('flex');
+            },
+
+            renderAddToPlaylistCardList() {
+                const pl = this.data.playlists.find(p => p.id === this.state.currentPlaylistId);
+                if (!pl) return;
+                const existingSet = new Set(pl.cardIds || []);
+                const query = document.getElementById('add-to-pl-search').value.trim().toLowerCase();
+                const normQuery = normalizePinyin(query);
+
+                document.getElementById('add-to-pl-selected-count').textContent = this.state.addToPlSelectedIds.size;
+
+                const filtered = this.data.cards.filter(c => {
+                    if (!query) return true;
+                    return c.hanzi.includes(query) ||
+                           normalizePinyin(c.pinyin).includes(normQuery) ||
+                           c.translation.toLowerCase().includes(query);
+                });
+
+                const listEl = document.getElementById('add-to-pl-cards-list');
+                if (filtered.length === 0) {
+                    listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Aucune carte trouvée.</div>`;
+                    return;
+                }
+
+                listEl.innerHTML = filtered.map(c => {
+                    const alreadyIn = existingSet.has(c.id);
+                    const checked = alreadyIn || this.state.addToPlSelectedIds.has(c.id);
+                    return `
+                        <label class="flex items-center justify-between px-3 py-2 ${alreadyIn ? 'bg-slate-50 opacity-60' : 'hover:bg-blue-50/40 cursor-pointer'} text-xs">
+                            <div class="flex items-center space-x-2.5">
+                                <input type="checkbox" ${checked ? 'checked' : ''} ${alreadyIn ? 'disabled' : ''} onchange="app.toggleAddToPlCard('${c.id}', this.checked)" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                                <span class="hanzi text-base font-bold text-slate-900">${c.hanzi}</span>
+                                <span class="font-semibold text-indigo-600">${c.pinyin}</span>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="text-slate-500 truncate max-w-[120px]">${c.translation}</span>
+                                ${alreadyIn ? '<span class="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded">Déjà dedans</span>' : ''}
+                            </div>
+                        </label>
+                    `;
+                }).join('');
+            },
+
+            toggleAddToPlCard(id, checked) {
+                if (checked) this.state.addToPlSelectedIds.add(id);
+                else this.state.addToPlSelectedIds.delete(id);
+                document.getElementById('add-to-pl-selected-count').textContent = this.state.addToPlSelectedIds.size;
+            },
+
+            confirmAddCardsToPlaylist() {
+                const pl = this.data.playlists.find(p => p.id === this.state.currentPlaylistId);
+                if (!pl) return;
+                if (!pl.cardIds) pl.cardIds = [];
+
+                let added = 0;
+                this.state.addToPlSelectedIds.forEach(id => {
+                    if (!pl.cardIds.includes(id)) {
+                        pl.cardIds.push(id);
+                        added++;
+                    }
+                });
+
+                this.saveData();
+                this.closeModal('modal-add-to-playlist');
+                this.renderPlaylistDetail();
+                this.showToast(`${added} carte(s) ajoutée(s) à "${pl.name}"`);
+            },
+
+            deleteCurrentPlaylist() {
+                if (confirm("Supprimer cette playlist ? (Les cartes restent sauvegardées dans votre dictionnaire)")) {
+                    this.data.playlists = this.data.playlists.filter(p => p.id !== this.state.currentPlaylistId);
+                    this.saveData();
+                    this.showToast("Playlist supprimée");
+                    this.showView('playlists');
+                }
+            },
+
+            goToDictionaryForPlaylist() {
+                this.setDictSectionTab('my-cards');
+                this.setDictFilter('pl_' + this.state.currentPlaylistId);
+                this.showView('dictionary');
+            },
+
+            closeModal(modalId) {
+                const m = document.getElementById(modalId);
+                if (m) {
+                    m.classList.add('hidden');
+                    m.classList.remove('flex');
+                }
+            },
+
+            openMasteryModal(levelIndex) {
+                const count = this.data.cards.filter(c => (c.mastery !== undefined ? c.mastery : 4) === levelIndex).length;
+                if (count === 0) {
+                    this.showToast("Aucune carte dans cette catégorie.");
+                    return;
+                }
+
+                this.state.currentMasteryLevel = levelIndex;
+                document.getElementById('mastery-modal-title').textContent = MASTERY_LABELS[levelIndex];
+                document.getElementById('mastery-modal-count').textContent = count;
+                
+                document.getElementById('modal-mastery').classList.remove('hidden');
+                document.getElementById('modal-mastery').classList.add('flex');
+            },
+
+            // --- DICTIONNAIRE: TAB SWITCHING (MES CARTES vs DICTIONNAIRE COMPLET) ---
+            setDictSectionTab(tab) {
+                this.state.dictTab = tab;
+                const btnMy = document.getElementById('tab-dict-my-cards');
+                const btnEn = document.getElementById('tab-dict-encyclopedia');
+                const subMy = document.getElementById('dict-subview-my-cards');
+                const subEn = document.getElementById('dict-subview-encyclopedia');
+
+                if (tab === 'my-cards') {
+                    btnMy.className = "py-2 px-4 rounded-lg bg-white text-blue-700 shadow-sm transition";
+                    btnEn.className = "py-2 px-4 rounded-lg text-slate-600 hover:text-slate-900 transition";
+                    subMy.classList.remove('hidden');
+                    subEn.classList.add('hidden');
+                    this.renderDictionary();
+                } else {
+                    btnEn.className = "py-2 px-4 rounded-lg bg-white text-blue-700 shadow-sm transition";
+                    btnMy.className = "py-2 px-4 rounded-lg text-slate-600 hover:text-slate-900 transition";
+                    subEn.classList.remove('hidden');
+                    subMy.classList.add('hidden');
+                    this.ensureEncyclopediaLoaded();
+                }
+            },
+
+            openEncyclopedicTab() {
+                this.showView('dictionary');
+                this.setDictSectionTab('encyclopedia');
+            },
+
+            // --- MES CARTES (PERSONAL CARDS VIEW + SEARCH + EDIT) ---
+            updateDictFiltersUI() {
+                const mstGroup = document.getElementById('filter-mastery-group');
+                const plGroup = document.getElementById('filter-playlist-group');
+                
+                mstGroup.innerHTML = MASTERY_LABELS.map((l, i) => `<option value="mst_${i}">${l}</option>`).join('');
+                
+                if (this.data.playlists.length > 0) {
+                    plGroup.innerHTML = this.data.playlists.map(pl => `<option value="pl_${pl.id}">${pl.name}</option>`).join('');
+                } else {
+                    plGroup.innerHTML = '<option disabled>Aucune playlist</option>';
+                }
+                document.getElementById('dict-filter').value = this.state.dictFilter;
+            },
+
+            setDictFilter(val) {
+                this.state.dictFilter = val;
+                this.state.selectedCardIds.clear();
+                this.renderDictionary();
+            },
+
+            setDictDisplayMode(mode) {
+                this.state.dictDisplayMode = mode;
+                ['all', 'hanzi', 'pinyin', 'trad'].forEach(m => {
+                    const btn = document.getElementById(`btn-mode-${m}`);
+                    if (m === mode) {
+                        btn.className = "py-2 rounded-lg bg-white shadow-sm text-blue-700 transition";
+                    } else {
+                        btn.className = "py-2 rounded-lg text-slate-600 transition";
+                    }
+                });
+                this.renderDictionary();
+            },
+
+            renderDictionary() {
+                this.updateDictFiltersUI();
+                
+                let cardsToDisplay = this.data.cards;
+                const filter = this.state.dictFilter;
+                const searchInput = document.getElementById('my-cards-search');
+                const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+                const normQuery = normalizePinyin(query);
+
+                if (filter.startsWith('mst_')) {
+                    const level = parseInt(filter.split('_')[1]);
+                    cardsToDisplay = cardsToDisplay.filter(c => (c.mastery !== undefined ? c.mastery : 4) === level);
+                } else if (filter.startsWith('pl_')) {
+                    const plId = filter.substring(3);
+                    const pl = this.data.playlists.find(p => p.id === plId);
+                    cardsToDisplay = (pl && pl.cardIds) ? cardsToDisplay.filter(c => pl.cardIds.includes(c.id)) : [];
+                }
+
+                if (query) {
+                    cardsToDisplay = cardsToDisplay.filter(c =>
+                        c.hanzi.includes(query) ||
+                        normalizePinyin(c.pinyin).includes(normQuery) ||
+                        c.translation.toLowerCase().includes(query) ||
+                        (c.nature && c.nature.toLowerCase().includes(query))
+                    );
+                }
+
+                this.state.visibleCardIds = cardsToDisplay.map(c => c.id);
+                document.getElementById('dict-visible-count-badge').textContent = `${cardsToDisplay.length} carte(s)`;
+                
+                const btnRemove = document.getElementById('btn-bulk-remove');
+                if (filter.startsWith('pl_')) {
+                    btnRemove.classList.remove('hidden');
+                } else {
+                    btnRemove.classList.add('hidden');
+                }
+
+                this.updateDictSelectionUI();
+
+                const container = document.getElementById('dict-cards-container');
+                if (cardsToDisplay.length === 0) {
+                    container.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 text-xs">Aucune carte trouvée pour ce filtre ou cette recherche.</div>`;
+                    return;
+                }
+
+                const mode = this.state.dictDisplayMode;
+
+                container.innerHTML = cardsToDisplay.map(card => {
+                    const isChecked = this.state.selectedCardIds.has(card.id);
+                    const masteryIndex = card.mastery !== undefined ? card.mastery : 4;
+                    const mColor = MASTERY_COLORS[masteryIndex].split(' ')[0];
+                    
+                    let contentHtml = '';
+                    if (mode === 'all') {
+                        contentHtml = `
+                            <div class="text-3xl hanzi text-slate-900 font-bold mb-1">${card.hanzi}</div>
+                            <div class="text-xs font-semibold text-indigo-600">${card.pinyin}</div>
+                            <div class="text-xs text-slate-500 truncate w-full px-1">${card.translation}</div>
+                        `;
+                    } else if (mode === 'hanzi') {
+                        contentHtml = `<div class="text-4xl hanzi text-slate-900 font-bold py-2">${card.hanzi}</div>`;
+                    } else if (mode === 'pinyin') {
+                        contentHtml = `<div class="text-lg font-bold text-indigo-600 py-3">${card.pinyin}</div>`;
+                    } else if (mode === 'trad') {
+                        contentHtml = `<div class="text-xs font-semibold text-slate-700 py-3 truncate px-1" title="${card.translation}">${card.translation}</div>`;
+                    }
+
+                    return `
+                        <div class="relative bg-white border border-slate-200 rounded-2xl p-3 flex flex-col items-center justify-center text-center transition shadow-sm ${isChecked ? 'ring-2 ring-blue-500 bg-blue-50/40 border-blue-300' : ''}">
+                            <div class="absolute top-2.5 left-2.5 flex items-center space-x-1.5">
+                                <input type="checkbox" onchange="app.toggleDictCardSelection('${card.id}', this.checked)" ${isChecked ? 'checked' : ''} class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
+                            </div>
+                            <div class="absolute top-2 right-2 flex items-center space-x-1">
+                                <button onclick="app.speakChinese('${card.hanzi.replace(/'/g, "\\'")}')" title="Écouter" class="text-slate-400 hover:text-blue-600 text-[11px] p-0.5">🔊</button>
+                                <button onclick="app.openEditCardModal('${card.id}')" title="Modifier la carte" class="text-slate-400 hover:text-indigo-600 text-[11px] p-0.5">✏️</button>
+                                <div class="w-2.5 h-2.5 rounded-full ${mColor}" title="${MASTERY_LABELS[masteryIndex]}"></div>
+                            </div>
+                            
+                            <div class="mt-5 w-full cursor-pointer" onclick="app.toggleDictCardSelection('${card.id}', ${!isChecked})">
+                                ${contentHtml}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            openEditCardModal(cardId) {
+                const card = this.data.cards.find(c => c.id === cardId);
+                if (!card) return;
+
+                document.getElementById('edit-card-id').value = card.id;
+                document.getElementById('edit-hanzi').value = card.hanzi || '';
+                document.getElementById('edit-pinyin').value = card.pinyin || '';
+                document.getElementById('edit-trad').value = card.translation || '';
+                document.getElementById('edit-nature').value = card.nature || '';
+                document.getElementById('edit-formation').value = card.formation || '';
+                document.getElementById('edit-etymology').value = card.etymology || '';
+                document.getElementById('edit-mastery').value = card.mastery !== undefined ? card.mastery : 4;
+                document.getElementById('edit-ex-hanzi').value = card.example_hanzi || '';
+                document.getElementById('edit-ex-pinyin').value = card.example_pinyin || '';
+                document.getElementById('edit-ex-fr').value = card.example_fr || '';
+
+                document.getElementById('modal-edit-card').classList.remove('hidden');
+                document.getElementById('modal-edit-card').classList.add('flex');
+            },
+
+            saveEditedCard(e) {
+                e.preventDefault();
+                const id = document.getElementById('edit-card-id').value;
+                const card = this.data.cards.find(c => c.id === id);
+                if (!card) return;
+
+                card.hanzi = document.getElementById('edit-hanzi').value.trim();
+                card.pinyin = document.getElementById('edit-pinyin').value.trim();
+                card.translation = document.getElementById('edit-trad').value.trim();
+                card.nature = document.getElementById('edit-nature').value.trim();
+                card.formation = document.getElementById('edit-formation').value.trim();
+                card.etymology = document.getElementById('edit-etymology').value.trim();
+                card.mastery = parseInt(document.getElementById('edit-mastery').value);
+                card.example_hanzi = document.getElementById('edit-ex-hanzi').value.trim();
+                card.example_pinyin = document.getElementById('edit-ex-pinyin').value.trim();
+                card.example_fr = document.getElementById('edit-ex-fr').value.trim();
+
+                this.saveData();
+                this.closeModal('modal-edit-card');
+                this.showToast("Carte mise à jour ✅");
+                this.refreshCurrentView();
+            },
+
+            toggleDictCardSelection(id, checked) {
+                if (checked) this.state.selectedCardIds.add(id);
+                else this.state.selectedCardIds.delete(id);
+                this.updateDictSelectionUI();
+                this.renderDictionary();
+            },
+
+            toggleAllDictCards(checked) {
+                if (checked) {
+                    this.state.visibleCardIds.forEach(id => this.state.selectedCardIds.add(id));
+                } else {
+                    this.state.selectedCardIds.clear();
+                }
+                this.updateDictSelectionUI();
+                this.renderDictionary();
+            },
+
+            updateDictSelectionUI() {
+                const count = this.state.selectedCardIds.size;
+                const bulkActions = document.getElementById('bulk-actions');
+                const checkAll = document.getElementById('check-all');
+                
+                document.getElementById('selected-count').textContent = count;
+                
+                if (count > 0) bulkActions.classList.remove('hidden');
+                else bulkActions.classList.add('hidden');
+
+                if (count === 0) {
+                    checkAll.checked = false;
+                    checkAll.indeterminate = false;
+                } else if (count === this.state.visibleCardIds.length && count > 0) {
+                    checkAll.checked = true;
+                    checkAll.indeterminate = false;
+                } else {
+                    checkAll.checked = false;
+                    checkAll.indeterminate = true;
+                }
+            },
+
+            bulkDelete() {
+                const count = this.state.selectedCardIds.size;
+                if (!confirm(`Supprimer définitivement ${count} carte(s) ?`)) return;
+
+                this.data.cards = this.data.cards.filter(c => !this.state.selectedCardIds.has(c.id));
+                this.data.playlists.forEach(pl => {
+                    if (pl.cardIds) pl.cardIds = pl.cardIds.filter(id => !this.state.selectedCardIds.has(id));
+                });
+
+                this.state.selectedCardIds.clear();
+                this.saveData();
+                this.showToast(`${count} carte(s) supprimée(s)`);
+                this.renderDictionary();
+            },
+
+            openBulkPlaylistModal() {
+                if (this.data.playlists.length === 0) {
+                    this.showToast("Créez d'abord une playlist !");
+                    return;
+                }
+                document.getElementById('bulk-target-count').textContent = this.state.selectedCardIds.size;
+                const select = document.getElementById('bulk-playlist-select');
+                select.innerHTML = this.data.playlists.map(pl => `<option value="${pl.id}">${pl.name}</option>`).join('');
+                document.getElementById('modal-bulk-playlist').classList.remove('hidden');
+                document.getElementById('modal-bulk-playlist').classList.add('flex');
+            },
+
+            bulkAddToPlaylist() {
+                const plId = document.getElementById('bulk-playlist-select').value;
+                const pl = this.data.playlists.find(p => p.id === plId);
+                
+                if (pl) {
+                    if (!pl.cardIds) pl.cardIds = [];
+                    let added = 0;
+                    this.state.selectedCardIds.forEach(id => {
+                        if (!pl.cardIds.includes(id)) {
+                            pl.cardIds.push(id);
+                            added++;
+                        }
+                    });
+                    this.saveData();
+                    this.closeModal('modal-bulk-playlist');
+                    this.showToast(`${added} carte(s) ajoutée(s) à "${pl.name}"`);
+                    this.state.selectedCardIds.clear();
+                    this.renderDictionary();
+                }
+            },
+
+            bulkRemoveFromPlaylist() {
+                if (!this.state.dictFilter.startsWith('pl_')) return;
+                const plId = this.state.dictFilter.substring(3);
+                const pl = this.data.playlists.find(p => p.id === plId);
+                if (!pl) return;
+
+                const count = this.state.selectedCardIds.size;
+                if (!confirm(`Retirer ces ${count} cartes de "${pl.name}" ?`)) return;
+
+                pl.cardIds = pl.cardIds.filter(id => !this.state.selectedCardIds.has(id));
+                this.state.selectedCardIds.clear();
+                this.saveData();
+                this.showToast("Cartes retirées de la playlist");
+                this.renderDictionary();
+            },
+
+            // --- ENCYCLOPEDIC DICTIONARY (9,500+ CHARACTERS, STROKE ORDER, RADICAL, LIUSHU, ETYMOLOGY) ---
+            async ensureEncyclopediaLoaded() {
+                if (this.encyclo.loaded || this.encyclo.loading) return;
+                this.encyclo.loading = true;
+                const statusEl = document.getElementById('encyclo-db-status');
+                if (statusEl) statusEl.textContent = 'Chargement base (9 574 car.)...';
+
+                const urls = [
+                    'https://cdn.jsdelivr.net/gh/skishore/makemeahanzi@master/dictionary.txt',
+                    'https://raw.githubusercontent.com/skishore/makemeahanzi/master/dictionary.txt'
+                ];
+
+                let rawText = null;
+                for (const url of urls) {
+                    try {
+                        const resp = await fetch(url);
+                        if (resp.ok) {
+                            rawText = await resp.text();
+                            break;
+                        }
+                    } catch (e) {
+                        console.warn("Mirror failed:", url, e);
+                    }
+                }
+
+                if (rawText) {
+                    const lines = rawText.split('\n');
+                    const parsed = [];
+                    const map = new Map();
+                    for (const line of lines) {
+                        if (!line.trim()) continue;
+                        try {
+                            const obj = JSON.parse(line);
+                            obj._normPinyin = (obj.pinyin || []).map(p => normalizePinyin(p));
+                            parsed.push(obj);
+                            map.set(obj.character, obj);
+                        } catch (e) {}
+                    }
+                    this.encyclo.entries = parsed;
+                    this.encyclo.byChar = map;
+                    this.encyclo.loaded = true;
+                    if (statusEl) statusEl.textContent = `${parsed.length} caractères prêts ✅`;
+                    if (document.getElementById('encyclo-search-input').value.trim()) {
+                        this.searchEncyclopedia();
+                    }
+                } else {
+                    if (statusEl) statusEl.textContent = 'Mode hors-ligne (animation traits dispo)';
+                }
+                this.encyclo.loading = false;
+            },
+
+            onEncycloSearchInput() {
+                clearTimeout(this._encycloTimer);
+                this._encycloTimer = setTimeout(() => this.searchEncyclopedia(), 220);
+            },
+
+            async searchEncyclopedia() {
+                const rawQuery = document.getElementById('encyclo-search-input').value.trim();
+                const container = document.getElementById('encyclo-results-container');
+
+                if (!rawQuery) {
+                    container.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">Saisissez un caractère (学), du pinyin (xue) ou une traduction (étudier / study).</div>`;
+                    return;
+                }
+
+                if (!this.encyclo.loaded) {
+                    container.innerHTML = `<div class="col-span-full text-center py-10 text-blue-600 font-semibold text-xs bg-white rounded-2xl border border-blue-200">Chargement de la base encyclopédique en cours...</div>`;
+                    await this.ensureEncyclopediaLoaded();
+                }
+
+                const qLower = rawQuery.toLowerCase();
+                const qNorm = normalizePinyin(rawQuery);
+                const hasCJK = /[\u4e00-\u9fff]/.test(rawQuery);
+
+                const results = [];
+                const seenChars = new Set();
+
+                // 1. If user typed Chinese characters, always include them first
+                if (hasCJK) {
+                    const chars = [...rawQuery].filter(ch => /[\u4e00-\u9fff]/.test(ch));
+                    for (const ch of chars) {
+                        if (!seenChars.has(ch)) {
+                            seenChars.add(ch);
+                            const dictEntry = this.encyclo.byChar.get(ch);
+                            const userCard = this.data.cards.find(c => c.hanzi === ch);
+                            results.push({
+                                char: ch,
+                                pinyin: dictEntry ? (dictEntry.pinyin || []).join(', ') : (userCard ? userCard.pinyin : ''),
+                                meaning: userCard ? `${userCard.translation}${dictEntry && dictEntry.definition ? ' — ' + dictEntry.definition : ''}` : (dictEntry ? dictEntry.definition : 'Caractère chinois'),
+                                entry: dictEntry || null,
+                                userCard: userCard || null
+                            });
+                        }
+                    }
+                }
+
+                // 2. Search user cards (French translations, pinyin, hanzi)
+                for (const c of this.data.cards) {
+                    const match = c.hanzi.includes(rawQuery) ||
+                                  normalizePinyin(c.pinyin) === qNorm ||
+                                  normalizePinyin(c.pinyin).includes(qNorm) ||
+                                  c.translation.toLowerCase().includes(qLower);
+                    if (match) {
+                        const firstChar = [...c.hanzi][0];
+                        if (!seenChars.has(c.hanzi)) {
+                            seenChars.add(c.hanzi);
+                            const dictEntry = this.encyclo.byChar.get(firstChar);
+                            results.push({
+                                char: c.hanzi,
+                                pinyin: c.pinyin,
+                                meaning: c.translation,
+                                entry: dictEntry || null,
+                                userCard: c
+                            });
+                        }
+                    }
+                }
+
+                // 3. Search full 9,574 character dictionary (Pinyin exact/prefix or English definition)
+                if (this.encyclo.loaded && results.length < 36) {
+                    // Exact pinyin matches first
+                    for (const obj of this.encyclo.entries) {
+                        if (results.length >= 36) break;
+                        if (seenChars.has(obj.character)) continue;
+                        if (qNorm && obj._normPinyin.includes(qNorm)) {
+                            seenChars.add(obj.character);
+                            results.push({
+                                char: obj.character,
+                                pinyin: (obj.pinyin || []).join(', '),
+                                meaning: obj.definition || '',
+                                entry: obj,
+                                userCard: this.data.cards.find(c => c.hanzi === obj.character) || null
+                            });
+                        }
+                    }
+                    // Definition / prefix matches
+                    for (const obj of this.encyclo.entries) {
+                        if (results.length >= 36) break;
+                        if (seenChars.has(obj.character)) continue;
+                        const defLower = (obj.definition || '').toLowerCase();
+                        const matchDef = qLower.length >= 2 && defLower.includes(qLower);
+                        const matchPinyinPrefix = qNorm.length >= 2 && obj._normPinyin.some(p => p.startsWith(qNorm));
+                        if (matchDef || matchPinyinPrefix) {
+                            seenChars.add(obj.character);
+                            results.push({
+                                char: obj.character,
+                                pinyin: (obj.pinyin || []).join(', '),
+                                meaning: obj.definition || '',
+                                entry: obj,
+                                userCard: this.data.cards.find(c => c.hanzi === obj.character) || null
+                            });
+                        }
+                    }
+                }
+
+                if (results.length === 0) {
+                    container.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">Aucun résultat trouvé pour « ${rawQuery} ».</div>`;
+                    return;
+                }
+
+                container.innerHTML = results.map(r => {
+                    const formBadge = r.entry && r.entry.etymology ? this.formatFormationShort(r.entry.etymology.type) : (r.userCard && r.userCard.formation ? r.userCard.formation : '');
+                    return `
+                        <div onclick="app.openEncycloDetail('${r.char.replace(/'/g, "\\'")}')" class="bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-4 shadow-sm cursor-pointer transition flex items-center justify-between gap-3">
+                            <div class="flex items-center space-x-3 min-w-0">
+                                <div class="hanzi text-3xl font-bold text-blue-950 bg-slate-50 border border-slate-200 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">${r.char}</div>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-bold text-indigo-600 text-sm">${r.pinyin || '-'}</span>
+                                        ${r.userCard ? '<span class="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-semibold">Dans mes cartes</span>' : ''}
+                                    </div>
+                                    <p class="text-xs text-slate-600 truncate mt-0.5">${r.meaning || 'Voir fiche complète'}</p>
+                                    ${formBadge ? `<span class="inline-block text-[10px] text-slate-400 mt-0.5">${formBadge}</span>` : ''}
+                                </div>
+                            </div>
+                            <span class="text-blue-600 font-bold text-sm shrink-0">Fiche →</span>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            formatFormationShort(type) {
+                const map = {
+                    'pictographic': 'Pictogramme (象形)',
+                    'ideographic': 'Idéogramme (会意 / 指事)',
+                    'pictophonetic': 'Idéophonogramme (形声)'
+                };
+                return map[type] || '';
+            },
+
+            openEncycloDetail(wordOrChar, specificSingleChar = null) {
+                const chars = [...wordOrChar].filter(ch => /[\u4e00-\u9fff]/.test(ch));
+                const activeChar = specificSingleChar || chars[0] || wordOrChar[0];
+                
+                this.encyclo.activeWord = wordOrChar;
+                this.encyclo.activeChar = activeChar;
+
+                const entry = this.encyclo.byChar.get(activeChar) || null;
+                this.encyclo.activeEntry = entry;
+                const userCard = this.data.cards.find(c => c.hanzi === wordOrChar) || this.data.cards.find(c => c.hanzi === activeChar) || null;
+
+                // Multi-character switcher if word has >1 char
+                const switcher = document.getElementById('encyclo-char-switcher');
+                const switcherBtns = document.getElementById('encyclo-char-switcher-btns');
+                if (chars.length > 1) {
+                    switcher.classList.remove('hidden');
+                    switcherBtns.innerHTML = chars.map(ch => `
+                        <button onclick="app.openEncycloDetail('${wordOrChar.replace(/'/g, "\\'")}', '${ch}')" class="hanzi px-2.5 py-1 rounded-lg text-sm font-bold ${ch === activeChar ? 'bg-blue-600 text-white' : 'bg-white text-slate-700 border border-slate-200'}">${ch}</button>
+                    `).join('');
+                } else {
+                    switcher.classList.add('hidden');
+                }
+
+                document.getElementById('encyclo-modal-char').textContent = activeChar;
+                const pinyinStr = userCard ? userCard.pinyin : (entry ? (entry.pinyin || []).join(', ') : '-');
+                document.getElementById('encyclo-modal-pinyin').textContent = pinyinStr;
+
+                const meaningParts = [];
+                if (userCard && userCard.translation) meaningParts.push(`FR : ${userCard.translation}`);
+                if (entry && entry.definition) meaningParts.push(`EN : ${entry.definition}`);
+                document.getElementById('encyclo-modal-meaning').textContent = meaningParts.join('  |  ') || 'Définition non renseignée';
+
+                // Radical & Strokes
+                const strokeCount = entry && entry.matches ? entry.matches.length : '-';
+                document.getElementById('encyclo-modal-radical').textContent = entry && entry.radical ? `${entry.radical} (${strokeCount} traits)` : '-';
+
+                // Nature & Structure
+                const natureStr = userCard && userCard.nature ? `${userCard.nature} • ` : '';
+                const structStr = entry ? decodeIDS(entry.decomposition) : '-';
+                document.getElementById('encyclo-modal-structure').textContent = natureStr + structStr;
+
+                // Liùshū Formation
+                let formationText = 'Non spécifié';
+                if (userCard && userCard.formation) {
+                    formationText = userCard.formation;
+                } else if (entry && entry.etymology && entry.etymology.type) {
+                    formationText = this.formatFormationShort(entry.etymology.type) || entry.etymology.type;
+                }
+                document.getElementById('encyclo-modal-formation').textContent = formationText;
+
+                // Semantic & Phonetic Components (for Ideophonograms 形声)
+                const compBox = document.getElementById('encyclo-modal-components-box');
+                if (entry && entry.etymology && (entry.etymology.semantic || entry.etymology.phonetic)) {
+                    compBox.classList.remove('hidden');
+                    const sem = entry.etymology.semantic ? `Clé sémantique (sens) : <strong class="hanzi text-base">${entry.etymology.semantic}</strong>` : '';
+                    const pho = entry.etymology.phonetic ? `Composant phonétique (son) : <strong class="hanzi text-base">${entry.etymology.phonetic}</strong>` : '';
+                    compBox.innerHTML = [sem, pho].filter(Boolean).join(' &nbsp;•&nbsp; ');
+                } else {
+                    compBox.classList.add('hidden');
+                }
+
+                // Etymology / Origin (Merge user's French notes + encyclopedic hint)
+                const etymParts = [];
+                if (userCard && userCard.etymology) etymParts.push(`Note personnelle : ${userCard.etymology}`);
+                if (entry && entry.etymology && entry.etymology.hint) etymParts.push(`Étymologie : ${entry.etymology.hint}`);
+                document.getElementById('encyclo-modal-etymology').textContent = etymParts.join(' — ') || 'Aucune note étymologique disponible pour ce caractère.';
+
+                // Badge if already in revision deck
+                const badgeEl = document.getElementById('encyclo-already-in-deck-badge');
+                badgeEl.textContent = userCard ? 'Déjà présent dans vos cartes de révision' : 'Non présent dans vos cartes de révision';
+
+                // Open modal & init HanziWriter + DrawingPad
+                document.getElementById('modal-encyclo-detail').classList.remove('hidden');
+                document.getElementById('modal-encyclo-detail').classList.add('flex');
+
+                setTimeout(() => {
+                    this.encycloPad.clear();
+                    this.encycloPad.resize();
+                    this.initEncycloWriter(activeChar);
+                }, 40);
+            },
+
+            initEncycloWriter(char) {
+                const target = document.getElementById('encyclo-writer-target');
+                const hint = document.getElementById('encyclo-writer-hint');
+                target.innerHTML = '';
+                this.encyclo.writerInstance = null;
+
+                if (typeof HanziWriter === 'undefined') {
+                    target.innerHTML = `<span class="hanzi text-7xl text-slate-800">${char}</span>`;
+                    hint.textContent = 'Animation hors-ligne indisponible.';
+                    return;
+                }
+
+                try {
+                    this.encyclo.writerInstance = HanziWriter.create('encyclo-writer-target', char, {
+                        width: 170,
+                        height: 170,
+                        padding: 8,
+                        showOutline: true,
+                        strokeColor: '#1e3a8a',
+                        outlineColor: '#cbd5e1',
+                        radicalColor: '#0284c7',
+                        strokeAnimationSpeed: 1.2,
+                        delayBetweenStrokes: 200,
+                        onLoadCharDataError: () => {
+                            target.innerHTML = `<span class="hanzi text-7xl text-slate-800">${char}</span>`;
+                            hint.textContent = 'Tracé animé non disponible pour ce caractère rare.';
+                        }
+                    });
+                    hint.textContent = 'Cliquez sur « Animer » pour voir l\'ordre des traits.';
+                    this.encyclo.writerInstance.animateCharacter();
+                } catch (e) {
+                    target.innerHTML = `<span class="hanzi text-7xl text-slate-800">${char}</span>`;
+                }
+            },
+
+            animateEncycloWriter() {
+                if (this.encyclo.writerInstance) {
+                    document.getElementById('encyclo-writer-hint').textContent = 'Animation en cours...';
+                    this.encyclo.writerInstance.animateCharacter();
+                }
+            },
+
+            quizEncycloWriter() {
+                if (this.encyclo.writerInstance) {
+                    document.getElementById('encyclo-writer-hint').textContent = 'Tracez chaque trait dans le bon ordre !';
+                    this.encyclo.writerInstance.quiz({
+                        onComplete: () => {
+                            document.getElementById('encyclo-writer-hint').textContent = 'Bravo ! Tous les traits sont dans le bon ordre.';
+                        }
+                    });
+                }
+            },
+
+            async addEncycloEntryToMyCards() {
+                const hanzi = this.encyclo.activeWord || this.encyclo.activeChar;
+                const entry = this.encyclo.activeEntry;
+                const defaultPinyin = entry && entry.pinyin ? entry.pinyin[0] : '';
+                const defaultDef = entry && entry.definition ? entry.definition.split(';')[0].trim() : '';
+                const defaultFormation = entry && entry.etymology ? this.formatFormationShort(entry.etymology.type) : '';
+                const defaultEtym = entry && entry.etymology && entry.etymology.hint ? entry.etymology.hint : '';
+
+                const customTrad = prompt(`Traduction en français pour « ${hanzi} » (${defaultPinyin}) :`, defaultDef);
+                if (customTrad === null) return; // Cancelled
+
+                const newCard = {
+                    id: 'c_' + Date.now() + Math.random().toString(36).substring(2, 5),
+                    hanzi: hanzi,
+                    pinyin: defaultPinyin || 'pinyin',
+                    translation: customTrad.trim() || defaultDef || 'À traduire',
+                    nature: '',
+                    formation: defaultFormation,
+                    etymology: defaultEtym,
+                    example_hanzi: '',
+                    example_pinyin: '',
+                    example_fr: '',
+                    mastery: 4
+                };
+
+                this.closeModal('modal-encyclo-detail');
+                await this.processIncomingCards([newCard]);
+            },
+
+            // --- REVISION & DEFAULT DRAWING PAD ---
+            startRevision(source, mode) {
+                let cardsToReview = [];
+                
+                if (source === 'general') {
+                    cardsToReview = this.data.cards.filter(c => c.mastery !== 5);
+                } else if (source === 'playlist') {
+                    const pl = this.data.playlists.find(p => p.id === this.state.currentPlaylistId);
+                    if (pl && pl.cardIds) {
+                        cardsToReview = this.data.cards.filter(c => pl.cardIds.includes(c.id));
+                    }
+                } else if (source === 'mastery') {
+                    cardsToReview = this.data.cards.filter(c => (c.mastery !== undefined ? c.mastery : 4) === this.state.currentMasteryLevel);
+                    this.closeModal('modal-mastery');
+                }
+
+                if (cardsToReview.length === 0) {
+                    this.showToast("Aucune carte à réviser !");
+                    return;
+                }
+
+                this.state.revCards = [...cardsToReview].sort(() => Math.random() - 0.5);
+                this.state.revIndex = 0;
+                this.state.revMode = mode;
+                
+                const modesMap = { 'pinyin': 'Pinyin', 'hanzi': 'Hanzi', 'trad': 'Traduction', 'melange': 'Mélangé' };
+                document.getElementById('rev-mode-badge').textContent = `Mode ${modesMap[mode]}`;
+                document.getElementById('rev-total').textContent = this.state.revCards.length;
+                
+                this.showView('revision');
+                this.renderCurrentCard();
+            },
+
+            endRevision() {
+                this.showView('dashboard');
+                this.state.revCards = [];
+            },
+
+            toggleRevisionWatermark() {
+                this.state.showRevWatermark = !this.state.showRevWatermark;
+                const btn = document.getElementById('btn-rev-watermark');
+                if (this.state.showRevWatermark) {
+                    btn.className = "px-2 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold transition";
+                } else {
+                    btn.className = "px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold transition";
+                }
+                if (this.revPad) {
+                    this.revPad.setWatermark(this.revPad.watermarkText, this.state.showRevWatermark);
+                }
+            },
+
+            renderCurrentCard() {
+                if (this.state.revIndex >= this.state.revCards.length) {
+                    this.showToast("Session terminée !");
+                    this.endRevision();
+                    return;
+                }
+
+                document.getElementById('rev-current').textContent = this.state.revIndex + 1;
+                const card = this.state.revCards[this.state.revIndex];
+                
+                // Reset drawing pad for new card
+                if (this.revPad) {
+                    this.revPad.clear();
+                    this.revPad.setWatermark(card.hanzi, this.state.showRevWatermark);
+                    setTimeout(() => this.revPad.resize(), 20);
+                }
+
+                let effectiveMode = this.state.revMode;
+                if (effectiveMode === 'melange') {
+                    const modes = ['pinyin', 'hanzi', 'trad'];
+                    effectiveMode = modes[Math.floor(Math.random() * modes.length)];
+                }
+
+                document.querySelector('.flashcard').classList.remove('flipped');
+                this.state.isFlipped = false;
+                
+                const controls = document.getElementById('mastery-controls');
+                controls.classList.remove('opacity-100', 'pointer-events-auto');
+                controls.classList.add('opacity-0', 'pointer-events-none');
+
+                const maskContext = (sentence, target) => {
+                    if (!sentence) return "";
+                    try {
+                        return sentence.replace(new RegExp(target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '___');
+                    } catch(e) {
+                        return sentence.replace(target, '___');
+                    }
+                };
+
+                const fType = document.getElementById('front-type');
+                const fMain = document.getElementById('front-main');
+                const fEx = document.getElementById('front-example');
+                
+                fType.textContent = card.nature || 'Vocabulaire';
+                fMain.className = 'text-4xl sm:text-6xl font-bold mb-3';
+
+                if (effectiveMode === 'pinyin') {
+                    fMain.textContent = card.pinyin;
+                    fMain.classList.add('text-indigo-800');
+                    fEx.textContent = maskContext(card.example_pinyin, card.pinyin);
+                } else if (effectiveMode === 'hanzi') {
+                    fMain.textContent = card.hanzi;
+                    fMain.classList.add('hanzi', 'text-slate-800');
+                    fEx.textContent = maskContext(card.example_hanzi, card.hanzi);
+                } else if (effectiveMode === 'trad') {
+                    fMain.textContent = card.translation;
+                    fMain.classList.add('text-blue-900');
+                    fEx.textContent = maskContext(card.example_fr, card.translation);
+                }
+
+                document.getElementById('back-hanzi').textContent = card.hanzi;
+                document.getElementById('back-pinyin').textContent = card.pinyin;
+                document.getElementById('back-trad').textContent = card.translation;
+
+                const metaEl = document.getElementById('back-meta');
+                const metaItems = [card.formation, card.etymology].filter(Boolean);
+                if (metaItems.length > 0) {
+                    metaEl.textContent = metaItems.join(' — ');
+                    metaEl.classList.remove('hidden');
+                } else {
+                    metaEl.classList.add('hidden');
+                }
+                
+                const exBox = document.getElementById('back-example-box');
+                if (card.example_hanzi || card.example_pinyin || card.example_fr) {
+                    exBox.classList.remove('hidden');
+                    document.getElementById('back-ex-hanzi').textContent = card.example_hanzi || '';
+                    document.getElementById('back-ex-pinyin').textContent = card.example_pinyin || '';
+                    document.getElementById('back-ex-fr').textContent = card.example_fr || '';
+                } else {
+                    exBox.classList.add('hidden');
+                }
+            },
+
+            flipCard() {
+                if (this.state.isFlipped) return;
+                document.querySelector('.flashcard').classList.add('flipped');
+                this.state.isFlipped = true;
+                
+                const controls = document.getElementById('mastery-controls');
+                controls.classList.remove('opacity-0', 'pointer-events-none');
+                controls.classList.add('opacity-100', 'pointer-events-auto');
+            },
+
+            evaluateCard(level, event) {
+                event.stopPropagation();
+                const card = this.state.revCards[this.state.revIndex];
+                
+                const dbCard = this.data.cards.find(c => c.id === card.id);
+                if (dbCard) {
+                    dbCard.mastery = level;
+                    this.saveData();
+                }
+
+                this.state.revIndex++;
+                this.renderCurrentCard();
+            },
+
+            // --- ADD / CSV & JSON IMPORT + SMART DUPLICATE RESOLVER + ALWAYS PROMPT PLAYLIST ---
+            async addManualCard(e) {
+                e.preventDefault();
+                const newCard = {
+                    id: 'c_' + Date.now() + Math.random().toString(36).substring(2, 5),
+                    hanzi: document.getElementById('add-hanzi').value.trim(),
+                    pinyin: document.getElementById('add-pinyin').value.trim(),
+                    translation: document.getElementById('add-trad').value.trim(),
+                    nature: document.getElementById('add-nature').value.trim(),
+                    formation: document.getElementById('add-formation').value.trim(),
+                    etymology: document.getElementById('add-etymology').value.trim(),
+                    example_hanzi: document.getElementById('add-ex-hanzi').value.trim(),
+                    example_pinyin: document.getElementById('add-ex-pinyin').value.trim(),
+                    example_fr: document.getElementById('add-ex-fr').value.trim(),
+                    mastery: 4
+                };
+
+                document.getElementById('add-card-form').reset();
+                await this.processIncomingCards([newCard]);
+            },
+
+            handleImportFile(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    document.getElementById('csv-input').value = e.target.result;
+                    this.showToast(`Fichier "${file.name}" chargé. Cliquez sur Importer.`);
+                };
+                reader.readAsText(file, 'UTF-8');
+                event.target.value = '';
+            },
+
+            parseCSVLine(line, sep) {
+                const result = [];
+                let cur = '';
+                let inQuotes = false;
+                for (let i = 0; i < line.length; i++) {
+                    const ch = line[i];
+                    if (ch === '"') {
+                        inQuotes = !inQuotes;
+                    } else if (ch === sep && !inQuotes) {
+                        result.push(cur.trim());
+                        cur = '';
+                    } else {
+                        cur += ch;
+                    }
+                }
+                result.push(cur.trim());
+                return result;
+            },
+
+            async importBulkData() {
+                const text = document.getElementById('csv-input').value.trim();
+                if (!text) {
+                    this.showToast("Collez du texte CSV/JSON ou chargez un fichier.");
+                    return;
+                }
+
+                let incomingCards = [];
+
+                // Try JSON first if it starts with [ or {
+                if (text.startsWith('[') || text.startsWith('{')) {
+                    try {
+                        const parsed = JSON.parse(text);
+                        const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.cards) ? parsed.cards : []);
+                        incomingCards = arr.filter(item => item && (item.hanzi || item.h)).map(item => ({
+                            id: 'c_' + Date.now() + Math.random().toString(36).substring(2, 6),
+                            hanzi: String(item.hanzi || item.h || '').trim(),
+                            pinyin: String(item.pinyin || item.p || '').trim(),
+                            translation: String(item.translation || item.traduction || item.t || '').trim(),
+                            nature: String(item.nature || item.n || '').trim(),
+                            formation: String(item.formation || '').trim(),
+                            etymology: String(item.etymology || item.etymologie || item.origine || '').trim(),
+                            example_hanzi: String(item.example_hanzi || item.exemple_hanzi || item.eh || '').trim(),
+                            example_pinyin: String(item.example_pinyin || item.exemple_pinyin || item.ep || '').trim(),
+                            example_fr: String(item.example_fr || item.exemple_fr || item.ef || '').trim(),
+                            mastery: typeof item.mastery === 'number' ? item.mastery : 4
+                        })).filter(c => c.hanzi);
+                    } catch (err) {
+                        this.showToast("Erreur de syntaxe dans le fichier JSON.");
+                        return;
+                    }
+                } else {
+                    // Parse CSV
+                    const lines = text.split(/\r?\n/).filter(l => l.trim());
+                    lines.forEach((line, idx) => {
+                        const sep = line.includes(';') ? ';' : ',';
+                        const parts = this.parseCSVLine(line, sep);
+                        // Skip header row if present
+                        if (idx === 0 && parts[0].toLowerCase() === 'hanzi') return;
+                        if (parts.length >= 2 && parts[0]) {
+                            incomingCards.push({
+                                id: 'c_' + Date.now() + Math.random().toString(36).substring(2, 6),
+                                hanzi: parts[0] || '',
+                                pinyin: parts[1] || '',
+                                translation: parts[2] || '',
+                                nature: parts[3] || '',
+                                example_hanzi: parts[4] || '',
+                                example_pinyin: parts[5] || '',
+                                example_fr: parts[6] || '',
+                                formation: parts[7] || '',
+                                etymology: parts[8] || '',
+                                mastery: 4
+                            });
+                        }
+                    });
+                }
+
+                if (incomingCards.length === 0) {
+                    this.showToast("Aucune carte valide trouvée.");
+                    return;
+                }
+
+                document.getElementById('csv-input').value = '';
+                await this.processIncomingCards(incomingCards);
+            },
+
+            // Core pipeline: Checks duplicates one-by-one with side-by-side modal, then ALWAYS prompts playlist creation!
+            async processIncomingCards(incomingCards) {
+                this.state.dupBatchChoice = null;
+                const processedIds = [];
+                let addedCount = 0;
+                let updatedCount = 0;
+                let skippedCount = 0;
+
+                // Count total duplicates upfront for batch UX
+                let remainingDuplicates = incomingCards.filter(inc =>
+                    this.data.cards.some(ex => ex.hanzi === inc.hanzi)
+                ).length;
+
+                for (const inc of incomingCards) {
+                    const existing = this.data.cards.find(ex => ex.hanzi === inc.hanzi);
+
+                    if (!existing) {
+                        this.data.cards.push(inc);
+                        processedIds.push(inc.id);
+                        addedCount++;
+                    } else {
+                        remainingDuplicates = Math.max(0, remainingDuplicates - 1);
+                        let decision = this.state.dupBatchChoice;
+                        if (!decision) {
+                            decision = await this.promptDuplicateDecision(existing, inc, remainingDuplicates);
+                        }
+
+                        if (decision === 'replace') {
+                            existing.pinyin = inc.pinyin || existing.pinyin;
+                            existing.translation = inc.translation || existing.translation;
+                            existing.nature = inc.nature || '';
+                            existing.formation = inc.formation || '';
+                            existing.etymology = inc.etymology || '';
+                            existing.example_hanzi = inc.example_hanzi || '';
+                            existing.example_pinyin = inc.example_pinyin || '';
+                            existing.example_fr = inc.example_fr || '';
+                            processedIds.push(existing.id);
+                            updatedCount++;
+                        } else if (decision === 'merge') {
+                            // Keep existing fields, add anything new or missing
+                            if (inc.translation && existing.translation && !existing.translation.toLowerCase().includes(inc.translation.toLowerCase())) {
+                                existing.translation = `${existing.translation} / ${inc.translation}`;
+                            } else if (!existing.translation && inc.translation) {
+                                existing.translation = inc.translation;
+                            }
+                            if (!existing.pinyin && inc.pinyin) existing.pinyin = inc.pinyin;
+                            if (!existing.nature && inc.nature) existing.nature = inc.nature;
+                            if (!existing.formation && inc.formation) existing.formation = inc.formation;
+                            if (!existing.etymology && inc.etymology) existing.etymology = inc.etymology;
+                            if (!existing.example_hanzi && inc.example_hanzi) existing.example_hanzi = inc.example_hanzi;
+                            if (!existing.example_pinyin && inc.example_pinyin) existing.example_pinyin = inc.example_pinyin;
+                            if (!existing.example_fr && inc.example_fr) existing.example_fr = inc.example_fr;
+                            processedIds.push(existing.id);
+                            updatedCount++;
+                        } else {
+                            // 'skip'
+                            skippedCount++;
+                        }
+                    }
+                }
+
+                await this.saveData();
+                this.refreshCurrentView();
+
+                const summaryParts = [];
+                if (addedCount > 0) summaryParts.push(`${addedCount} ajoutée(s)`);
+                if (updatedCount > 0) summaryParts.push(`${updatedCount} mise(s) à jour`);
+                if (skippedCount > 0) summaryParts.push(`${skippedCount} ignorée(s)`);
+                if (summaryParts.length > 0) {
+                    this.showToast(summaryParts.join(', '));
+                }
+
+                // ALWAYS ask if the user wants to make a playlist from the added/updated bundle!
+                if (processedIds.length > 0) {
+                    this.openAlwaysPromptPlaylistModal(processedIds);
+                }
+            },
+
+            promptDuplicateDecision(existing, incoming, remainingCount) {
+                return new Promise((resolve) => {
+                    this.state.dupResolveCallback = resolve;
+
+                    document.getElementById('dup-char-title').textContent = `${incoming.hanzi} (${incoming.pinyin})`;
+                    
+                    const queueBadge = document.getElementById('dup-queue-badge');
+                    const applyAllRow = document.getElementById('dup-apply-all-row');
+                    document.getElementById('dup-apply-all-checkbox').checked = false;
+
+                    if (remainingCount > 0) {
+                        queueBadge.textContent = `+${remainingCount} autre(s) doublon(s)`;
+                        queueBadge.classList.remove('hidden');
+                        document.getElementById('dup-remaining-count').textContent = remainingCount;
+                        applyAllRow.classList.remove('hidden');
+                    } else {
+                        queueBadge.classList.add('hidden');
+                        applyAllRow.classList.add('hidden');
+                    }
+
+                    const formatCardSummary = (c) => `
+                        <div><span class="font-semibold text-slate-500">Hanzi :</span> <span class="hanzi text-lg font-bold">${c.hanzi || '-'}</span></div>
+                        <div><span class="font-semibold text-slate-500">Pinyin :</span> <span class="font-bold text-indigo-600">${c.pinyin || '-'}</span></div>
+                        <div><span class="font-semibold text-slate-500">Traduction :</span> ${c.translation || '-'}</div>
+                        <div><span class="font-semibold text-slate-500">Nature :</span> ${c.nature || '-'}</div>
+                        ${c.formation ? `<div><span class="font-semibold text-slate-500">Formation :</span> ${c.formation}</div>` : ''}
+                        ${c.etymology ? `<div><span class="font-semibold text-slate-500">Origine :</span> ${c.etymology}</div>` : ''}
+                        ${c.example_hanzi ? `<div><span class="font-semibold text-slate-500">Exemple :</span> <span class="hanzi">${c.example_hanzi}</span> (${c.example_pinyin || ''}) — ${c.example_fr || ''}</div>` : ''}
+                    `;
+
+                    document.getElementById('dup-existing-details').innerHTML = formatCardSummary(existing);
+                    document.getElementById('dup-new-details').innerHTML = formatCardSummary(incoming);
+
+                    document.getElementById('modal-duplicate-resolver').classList.remove('hidden');
+                    document.getElementById('modal-duplicate-resolver').classList.add('flex');
+                });
+            },
+
+            resolveCurrentDuplicate(choice) {
+                const applyAll = document.getElementById('dup-apply-all-checkbox').checked;
+                if (applyAll) {
+                    this.state.dupBatchChoice = choice;
+                }
+                this.closeModal('modal-duplicate-resolver');
+                if (this.state.dupResolveCallback) {
+                    const cb = this.state.dupResolveCallback;
+                    this.state.dupResolveCallback = null;
+                    cb(choice);
+                }
+            },
+
+            openAlwaysPromptPlaylistModal(cardIds) {
+                this.state.lastAddedCardIds = cardIds;
+                document.getElementById('prompt-pl-count').textContent = cardIds.length;
+                document.getElementById('prompt-new-pl-name').value = '';
+
+                const previewChars = cardIds
+                    .map(id => this.data.cards.find(c => c.id === id))
+                    .filter(Boolean)
+                    .slice(0, 8)
+                    .map(c => c.hanzi)
+                    .join(', ');
+                document.getElementById('prompt-pl-preview').textContent = `Caractères : ${previewChars}${cardIds.length > 8 ? '...' : ''}`;
+
+                const existingBox = document.getElementById('prompt-existing-pl-box');
+                const selectEl = document.getElementById('prompt-existing-pl-select');
+                if (this.data.playlists.length > 0) {
+                    existingBox.classList.remove('hidden');
+                    selectEl.innerHTML = this.data.playlists.map(pl => `<option value="${pl.id}">${pl.name}</option>`).join('');
+                } else {
+                    existingBox.classList.add('hidden');
+                }
+
+                document.getElementById('modal-prompt-playlist-after-add').classList.remove('hidden');
+                document.getElementById('modal-prompt-playlist-after-add').classList.add('flex');
+            },
+
+            confirmPromptCreateNewPlaylist() {
+                const name = document.getElementById('prompt-new-pl-name').value.trim();
+                if (!name) {
+                    this.showToast("Entrez un nom pour la nouvelle playlist.");
+                    return;
+                }
+                const newPl = {
+                    id: 'pl_' + Date.now(),
+                    name: name,
+                    cardIds: [...new Set(this.state.lastAddedCardIds)]
+                };
+                this.data.playlists.push(newPl);
+                this.saveData();
+                this.closeModal('modal-prompt-playlist-after-add');
+                this.showToast(`Playlist "${name}" créée avec ${newPl.cardIds.length} carte(s) !`);
+                this.refreshCurrentView();
+            },
+
+            confirmPromptAddToExistingPlaylist() {
+                const plId = document.getElementById('prompt-existing-pl-select').value;
+                const pl = this.data.playlists.find(p => p.id === plId);
+                if (!pl) return;
+                if (!pl.cardIds) pl.cardIds = [];
+
+                let added = 0;
+                this.state.lastAddedCardIds.forEach(id => {
+                    if (!pl.cardIds.includes(id)) {
+                        pl.cardIds.push(id);
+                        added++;
+                    }
+                });
+
+                this.saveData();
+                this.closeModal('modal-prompt-playlist-after-add');
+                this.showToast(`${added} carte(s) ajoutée(s) à "${pl.name}" !`);
+                this.refreshCurrentView();
+            },
+
+            exportBackupJSON() {
+                const payload = {
+                    exportedAt: new Date().toISOString(),
+                    cards: this.data.cards,
+                    playlists: this.data.playlists
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `hanzimaster-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                this.showToast("Sauvegarde JSON téléchargée");
+            },
+
+            // --- ORIGINAL SEED DATA (ALL CHARACTERS PRESERVED) ---
+            seedDefaultData() {
+                const seed = [
+                    { h: "白", p: "bái", t: "blanc", n: "Adjectif", eh: "白马", ep: "bái mǎ", ef: "cheval blanc" },
+                    { h: "包", p: "bāo", t: "sac / paquet", n: "Nom", eh: "书包", ep: "shū bāo", ef: "cartable" },
+                    { h: "不", p: "bù", t: "ne pas", n: "Adverbe", eh: "我不吃", ep: "wǒ bù chī", ef: "Je ne mange pas" },
+                    { h: "厂", p: "chǎng", t: "usine", n: "Nom", eh: "工厂", ep: "gōng chǎng", ef: "usine" },
+                    { h: "车", p: "chē", t: "voiture", n: "Nom", eh: "坐车", ep: "zuò chē", ef: "prendre la voiture" },
+                    { h: "吃", p: "chī", t: "manger", n: "Verbe", eh: "吃饭", ep: "chī fàn", ef: "manger un repas" },
+                    { h: "大", p: "dà", t: "grand", n: "Adjectif", eh: "很大", ep: "hěn dà", ef: "très grand" },
+                    { h: "刀", p: "dāo", t: "couteau", n: "Nom", eh: "小刀", ep: "xiǎo dāo", ef: "petit couteau" },
+                    { h: "工", p: "gōng", t: "travail", n: "Nom", eh: "工人", ep: "gōng rén", ef: "ouvrier" },
+                    { h: "很", p: "hěn", t: "très", n: "Adverbe", eh: "很好", ep: "hěn hǎo", ef: "très bien" },
+                    { h: "火", p: "huǒ", t: "feu", n: "Nom", eh: "大火", ep: "dà huǒ", ef: "grand feu" },
+                    { h: "几", p: "jǐ", t: "combien / quelques", n: "Pronom", eh: "几个", ep: "jǐ gè", ef: "combien de" },
+                    { h: "今", p: "jīn", t: "présent", n: "Nom", eh: "今天", ep: "jīn tiān", ef: "aujourd'hui" },
+                    { h: "口", p: "kǒu", t: "bouche", n: "Nom", eh: "门口", ep: "mén kǒu", ef: "entrée" },
+                    { h: "老", p: "lǎo", t: "vieux, âgé", n: "Adjectif", eh: "老人", ep: "lǎo rén", ef: "personne âgée" },
+                    { h: "力", p: "lì", t: "force", n: "Nom", eh: "尽力", ep: "jìn lì", ef: "faire de son mieux" },
+                    { h: "马", p: "mǎ", t: "cheval", n: "Nom", eh: "小马", ep: "xiǎo mǎ", ef: "petit cheval" },
+                    { h: "买", p: "mǎi", t: "acheter", n: "Verbe", eh: "买东西", ep: "mǎi dōng xi", ef: "acheter des choses" },
+                    { h: "门", p: "mén", t: "porte", n: "Nom", eh: "开门", ep: "kāi mén", ef: "ouvrir la porte" },
+                    { h: "米", p: "mǐ", t: "riz/mètre", n: "Nom", eh: "白米", ep: "bái mǐ", ef: "riz blanc" },
+                    { h: "明", p: "míng", t: "clair/brillant", n: "Adjectif", eh: "明天", ep: "míng tiān", ef: "demain" },
+                    { h: "木", p: "mù", t: "bois", n: "Nom", eh: "木头", ep: "mù tou", ef: "bois (matériau)" },
+                    { h: "年", p: "nián", t: "année", n: "Nom", eh: "今年", ep: "jīn nián", ef: "cette année" },
+                    { h: "鸟", p: "niǎo", t: "oiseau", n: "Nom", eh: "小鸟", ep: "xiǎo niǎo", ef: "petit oiseau" },
+                    { h: "牛", p: "niú", t: "vache", n: "Nom", eh: "吃牛肉", ep: "chī niú ròu", ef: "manger du bœuf" },
+                    { h: "女", p: "nǚ", t: "femme", n: "Nom/Adj", eh: "女人", ep: "nǚ rén", ef: "femme" },
+                    { h: "气", p: "qì", t: "air", n: "Nom", eh: "天气", ep: "tiān qì", ef: "météo" },
+                    { h: "去", p: "qù", t: "aller", n: "Verbe", eh: "我去中国", ep: "wǒ qù zhōng guó", ef: "je vais en chine" },
+                    { h: "人", p: "rén", t: "personne", n: "Nom", eh: "好人", ep: "hǎo rén", ef: "bonne personne" },
+                    { h: "日", p: "rì", t: "soleil/jour", n: "Nom", eh: "日本", ep: "rì běn", ef: "Japon" },
+                    { h: "肉", p: "ròu", t: "viande", n: "Nom", eh: "吃肉", ep: "chī ròu", ef: "manger de la viande" },
+                    { h: "山", p: "shān", t: "montagne", n: "Nom", eh: "上山", ep: "shàng shān", ef: "monter la montagne" },
+                    { h: "石", p: "shí", t: "pierre", n: "Nom", eh: "石头", ep: "shí tou", ef: "pierre" },
+                    { h: "书", p: "shū", t: "livre", n: "Nom", eh: "看书", ep: "kàn shū", ef: "lire un livre" },
+                    { h: "水", p: "shuǐ", t: "eau", n: "Nom", eh: "喝水", ep: "hē shuǐ", ef: "boire de l'eau" },
+                    { h: "天", p: "tiān", t: "ciel/jour", n: "Nom", eh: "今天", ep: "jīn tiān", ef: "aujourd'hui" },
+                    { h: "头", p: "tóu", t: "tête", n: "Nom", eh: "上头", ep: "shàng tou", ef: "au-dessus" },
+                    { h: "土", p: "tǔ", t: "terre", n: "Nom", eh: "土地", ep: "tǔ dì", ef: "sol" },
+                    { h: "我", p: "wǒ", t: "je, moi", n: "Pronom", eh: "我是法国人", ep: "wǒ shì fǎ guó rén", ef: "je suis français" },
+                    { h: "下", p: "xià", t: "sous/dessous", n: "Préposition", eh: "下车", ep: "xià chē", ef: "descendre du véhicule" },
+                    { h: "小", p: "xiǎo", t: "petit / jeune", n: "Adjectif", eh: "小狗", ep: "xiǎo gǒu", ef: "petit chien" },
+                    { h: "学", p: "xué", t: "étudier", n: "Verbe", eh: "学中文", ep: "xué zhōng wén", ef: "étudier le chinois" },
+                    { h: "羊", p: "yáng", t: "mouton", n: "Nom", eh: "小羊", ep: "xiǎo yáng", ef: "petit mouton" },
+                    { h: "也", p: "yě", t: "aussi", n: "Adverbe", eh: "我也去", ep: "wǒ yě qù", ef: "j'y vais aussi" },
+                    { h: "用", p: "yòng", t: "utiliser", n: "Verbe", eh: "不用", ep: "bú yòng", ef: "pas besoin" },
+                    { h: "鱼", p: "yú", t: "poisson", n: "Nom", eh: "吃鱼", ep: "chī yú", ef: "manger du poisson" },
+                    { h: "雨", p: "yǔ", t: "pluie", n: "Nom", eh: "下雨", ep: "xià yǔ", ef: "pleuvoir" },
+                    { h: "月", p: "yuè", t: "lune/mois", n: "Nom", eh: "一个月", ep: "yí gè yuè", ef: "un mois" },
+                    { h: "云", p: "yún", t: "nuage", n: "Nom", eh: "白云", ep: "bái yún", ef: "nuage blanc" },
+                    { h: "中", p: "zhōng", t: "milieu / centre", n: "Nom", eh: "中国", ep: "zhōng guó", ef: "Chine" },
+                    { h: "子", p: "zǐ", t: "enfant", n: "Suffixe", eh: "儿子", ep: "ér zi", ef: "fils" },
+                    { h: "一", p: "yī", t: "un", n: "Nombre", eh: "一个人", ep: "yí gè rén", ef: "une personne" },
+                    { h: "二", p: "èr", t: "deux", n: "Nombre", eh: "二月", ep: "èr yuè", ef: "février" },
+                    { h: "三", p: "sān", t: "trois", n: "Nombre", eh: "三天", ep: "sān tiān", ef: "trois jours" },
+                    { h: "四", p: "sì", t: "quatre", n: "Nombre", eh: "四个月", ep: "sì gè yuè", ef: "quatre mois" },
+                    { h: "五", p: "wǔ", t: "cinq", n: "Nombre", eh: "五年", ep: "wǔ nián", ef: "cinq ans" },
+                    { h: "六", p: "liù", t: "six", n: "Nombre", eh: "六个", ep: "liù gè", ef: "six" },
+                    { h: "七", p: "qī", t: "sept", n: "Nombre", eh: "七天", ep: "qī tiān", ef: "sept jours" },
+                    { h: "八", p: "bā", t: "huit", n: "Nombre", eh: "八月", ep: "bā yuè", ef: "août" },
+                    { h: "九", p: "jiǔ", t: "neuf", n: "Nombre", eh: "九个人", ep: "jiǔ gè rén", ef: "neuf personnes" },
+                    { h: "十", p: "shí", t: "dix", n: "Nombre", eh: "十天", ep: "shí tiān", ef: "dix jours" },
+                    { h: "爱", p: "ài", t: "aimer", n: "Verbe", eh: "我爱你", ep: "wǒ ài nǐ", ef: "je t'aime" },
+                    { h: "百", p: "bǎi", t: "cent", n: "Nombre", eh: "一百", ep: "yì bǎi", ef: "cent" },
+                    { h: "本", p: "běn", t: "livre / origine", n: "Classificateur", eh: "一本书", ep: "yì běn shū", ef: "un livre" },
+                    { h: "茶", p: "chá", t: "thé", n: "Nom", eh: "喝茶", ep: "hē chá", ef: "boire du thé" },
+                    { h: "的", p: "de", t: "de (possession)", n: "Particule", eh: "我的书", ep: "wǒ de shū", ef: "mon livre" },
+                    { h: "表", p: "biǎo", t: "montre/tableau", n: "Nom", eh: "手表", ep: "shǒu biǎo", ef: "montre" },
+                    { h: "草", p: "cǎo", t: "herbe", n: "Nom", eh: "小草", ep: "xiǎo cǎo", ef: "petite herbe" },
+                    { h: "出", p: "chū", t: "sortir", n: "Verbe", eh: "出去", ep: "chū qù", ef: "sortir" },
+                    { h: "地", p: "dì", t: "terre/sol", n: "Nom", eh: "地上", ep: "dì shàng", ef: "sur le sol" },
+                    { h: "丁", p: "dīng", t: "dé/homme", n: "Nom", eh: "园丁", ep: "yuán dīng", ef: "jardinier" },
+                    { h: "法", p: "fǎ", t: "loi/méthode", n: "Nom", eh: "法国", ep: "fǎ guó", ef: "France" },
+                    { h: "个", p: "gè", t: "classificateur", n: "Classificateur", eh: "一个人", ep: "yí gè rén", ef: "une personne" },
+                    { h: "果", p: "guǒ", t: "fruit", n: "Nom", eh: "水果", ep: "shuǐ guǒ", ef: "fruit" },
+                    { h: "好", p: "hǎo", t: "bon/bien", n: "Adjectif", eh: "很好", ep: "hěn hǎo", ef: "très bien" },
+                    { h: "和", p: "hé", t: "et/avec", n: "Conjonction", eh: "我和你", ep: "wǒ hé nǐ", ef: "moi et toi" },
+                    { h: "画", p: "huà", t: "dessiner", n: "Verbe", eh: "画画", ep: "huà huà", ef: "dessiner" },
+                    { h: "吗", p: "ma", t: "particule interrogative", n: "Particule", eh: "你好吗", ep: "nǐ hǎo ma", ef: "comment vas-tu ?" },
+                    { h: "大学", p: "dà xué", t: "université", n: "Nom", eh: "上大学", ep: "shàng dà xué", ef: "aller à l'université" },
+                    { h: "千", p: "qiān", t: "mille", n: "Nombre", eh: "一千", ep: "yì qiān", ef: "mille" },
+                    { h: "儿", p: "ér", t: "enfant/fils", n: "Suffixe/Nom", eh: "儿子", ep: "ér zi", ef: "fils" },
+                    { h: "中国", p: "zhōng guó", t: "Chine", n: "Nom", eh: "中国人", ep: "zhōng guó rén", ef: "Chinois (personne)" },
+                    { h: "法国", p: "fǎ guó", t: "France", n: "Nom", eh: "去法国", ep: "qù fǎ guó", ef: "aller en France" },
+                    { h: "香港", p: "xiāng gǎng", t: "Hong Kong", n: "Nom", eh: "去香港", ep: "qù xiāng gǎng", ef: "aller à Hong Kong" },
+                    { h: "澳门", p: "ào mén", t: "Macao", n: "Nom", eh: "在澳门", ep: "zài ào mén", ef: "à Macao" },
+                    { h: "新加坡", p: "xīn jiā pō", t: "Singapour", n: "Nom", eh: "新加坡人", ep: "xīn jiā pō rén", ef: "Singapourien" },
+                    { h: "喝", p: "hē", t: "boire", n: "Verbe", eh: "喝茶", ep: "hē chá", ef: "boire du thé" },
+                    { h: "香", p: "xiāng", t: "parfumé", n: "Adjectif", eh: "很香", ep: "hěn xiāng", ef: "très parfumé" },
+                    { h: "想", p: "xiǎng", t: "penser/vouloir", n: "Verbe", eh: "我想去", ep: "wǒ xiǎng qù", ef: "je veux y aller" },
+                    { h: "花", p: "huā", t: "fleur", n: "Nom", eh: "红花", ep: "hóng huā", ef: "fleur rouge" },
+                    { h: "树", p: "shù", t: "arbre", n: "Nom", eh: "大树", ep: "dà shù", ef: "grand arbre" },
+                    { h: "雪", p: "xuě", t: "neige", n: "Nom", eh: "下雪", ep: "xià xuě", ef: "neiger" },
+                    { h: "卖", p: "mài", t: "vendre", n: "Verbe", eh: "卖车", ep: "mài chē", ef: "vendre une voiture" },
+                    { h: "哪儿", p: "nǎr", t: "où", n: "Pronom", eh: "去哪儿", ep: "qù nǎr", ef: "aller où" },
+                    { h: "那儿", p: "nàr", t: "là-bas", n: "Pronom", eh: "在那儿", ep: "zài nàr", ef: "c'est là-bas" },
+                    { h: "绿茶", p: "lǜ chá", t: "thé vert", n: "Nom", eh: "喝绿茶", ep: "hē lǜ chá", ef: "boire du thé vert" },
+                    { h: "绿", p: "lǜ", t: "vert", n: "Adjectif", eh: "绿茶", ep: "lǜ chá", ef: "thé vert" },
+                    { h: "什么", p: "shén me", t: "quoi", n: "Pronom", eh: "喝什么", ep: "hē shén me", ef: "boire quoi" },
+                    { h: "果汁", p: "guǒ zhī", t: "jus de fruit", n: "Nom", eh: "喝果汁", ep: "hē guǒ zhī", ef: "boire du jus" },
+                    { h: "要", p: "yào", t: "vouloir", n: "Verbe", eh: "我要买", ep: "wǒ yào mǎi", ef: "je veux acheter" },
+                    { h: "你", p: "nǐ", t: "tu", n: "Pronom", eh: "你好", ep: "nǐ hǎo", ef: "bonjour" },
+                    { h: "他", p: "tā", t: "il", n: "Pronom", eh: "他是谁", ep: "tā shì shéi", ef: "qui est-il ?" },
+                    { h: "她", p: "tā", t: "elle", n: "Pronom", eh: "她是老师", ep: "tā shì lǎo shī", ef: "elle est professeur" },
+                    { h: "我们", p: "wǒ men", t: "nous", n: "Pronom", eh: "我们在家", ep: "wǒ men zài jiā", ef: "nous sommes à la maison" },
+                    { h: "你们", p: "nǐ men", t: "vous", n: "Pronom", eh: "你们好", ep: "nǐ men hǎo", ef: "bonjour à vous" },
+                    { h: "安排", p: "ān pái", t: "organiser", n: "Verbe", eh: "安排时间", ep: "ān pái shí jiān", ef: "organiser son temps" },
+                    { h: "他们", p: "tā men", t: "ils/elles", n: "Pronom", eh: "他们去哪儿", ep: "tā men qù nǎr", ef: "où vont-ils ?" },
+                    { h: "妈妈", p: "mā ma", t: "maman", n: "Nom", eh: "我的妈妈", ep: "wǒ de mā ma", ef: "ma maman" },
+                    { h: "咖啡", p: "kā fēi", t: "café", n: "Nom", eh: "喝咖啡", ep: "hē kā fēi", ef: "boire du café" },
+                    { h: "鸡", p: "jī", t: "poulet", n: "Nom", eh: "吃鸡肉", ep: "chī jī ròu", ef: "manger du poulet" },
+                    { h: "汤", p: "tāng", t: "soupe", n: "Nom", eh: "喝汤", ep: "hē tāng", ef: "boire de la soupe" },
+                    { h: "佛", p: "fó", t: "Bouddha", n: "Nom", eh: "大佛", ep: "dà fó", ef: "Grand Bouddha" },
+                    { h: "糖", p: "táng", t: "sucre/bonbon", n: "Nom", eh: "吃糖", ep: "chī táng", ef: "manger des bonbons" },
+                    { h: "狗", p: "gǒu", t: "chien", n: "Nom", eh: "小狗", ep: "xiǎo gǒu", ef: "petit chien" },
+                    { h: "弟弟", p: "dì di", t: "petit frère", n: "Nom", eh: "我的弟弟", ep: "wǒ de dì di", ef: "mon petit frère" },
+                    { h: "菜", p: "cài", t: "plat/légume", n: "Nom", eh: "吃菜", ep: "chī cài", ef: "manger des plats" },
+                    { h: "烫", p: "tàng", t: "brûlant", n: "Adjectif", eh: "水很烫", ep: "shuǐ hěn tàng", ef: "l'eau est brûlante" },
+                    { h: "早", p: "zǎo", t: "tôt", n: "Adjectif", eh: "早上", ep: "zǎo shang", ef: "le matin" },
+                    { h: "怕", p: "pà", t: "avoir peur", n: "Verbe", eh: "不怕", ep: "bú pà", ef: "ne pas avoir peur" },
+                    { h: "在", p: "zài", t: "se trouver", n: "Verbe/Prep", eh: "在家", ep: "zài jiā", ef: "à la maison" },
+                    { h: "田", p: "tián", t: "champ", n: "Nom", eh: "水田", ep: "shuǐ tián", ef: "rizière" },
+                    { h: "禾", p: "hé", t: "céréale", n: "Nom", eh: "禾苗", ep: "hé miáo", ef: "jeune pousse" },
+                    { h: "竹", p: "zhú", t: "bambou", n: "Nom", eh: "竹子", ep: "zhú zi", ef: "bambou" },
+                    { h: "王", p: "wáng", t: "roi / nom de famille", n: "Nom", eh: "国王", ep: "guó wáng", ef: "roi" },
+                    { h: "巾", p: "jīn", t: "tissu / serviette", n: "Nom", eh: "毛巾", ep: "máo jīn", ef: "serviette" },
+                    { h: "衣", p: "yī", t: "vêtement", n: "Nom", eh: "大衣", ep: "dà yī", ef: "manteau" },
+                    { h: "服", p: "fú", t: "vêtement/servir", n: "Nom", eh: "西服", ep: "xī fú", ef: "costume" },
+                    { h: "衣服", p: "yī fu", t: "vêtements", n: "Nom", eh: "买衣服", ep: "mǎi yī fu", ef: "acheter des vêtements" },
+                    { h: "勺", p: "sháo", t: "cuillère", n: "Nom", eh: "小勺", ep: "xiǎo sháo", ef: "petite cuillère" },
+                    { h: "井", p: "jǐng", t: "puits", n: "Nom", eh: "水井", ep: "shuǐ jǐng", ef: "puits d'eau" },
+                    { h: "号", p: "hào", t: "numéro / jour", n: "Nom", eh: "五号", ep: "wǔ hào", ef: "le 5 du mois" },
+                    { h: "又", p: "yòu", t: "encore / à nouveau", n: "Adverbe", eh: "他又来了", ep: "tā yòu lái le", ef: "il est encore venu" },
+                    { h: "今年", p: "jīn nián", t: "cette année", n: "Nom", eh: "今年去", ep: "jīn nián qù", ef: "y aller cette année" },
+                    { h: "明年", p: "míng nián", t: "l'année prochaine", n: "Nom", eh: "明年买", ep: "míng nián mǎi", ef: "acheter l'année prochaine" },
+                    { h: "今天", p: "jīn tiān", t: "aujourd'hui", n: "Nom", eh: "今天下雨", ep: "jīn tiān xià yǔ", ef: "il pleut aujourd'hui" },
+                    { h: "明天", p: "míng tiān", t: "demain", n: "Nom", eh: "明天去", ep: "míng tiān qù", ef: "y aller demain" },
+                    { h: "什么时候", p: "shén me shí hou", t: "quand ?", n: "Pronom", eh: "什么时候来", ep: "shén me shí hou lái", ef: "venir quand ?" },
+                    { h: "小学", p: "xiǎo xué", t: "école primaire", n: "Nom", eh: "上小学", ep: "shàng xiǎo xué", ef: "aller à l'école primaire" },
+                    { h: "中学", p: "zhōng xué", t: "école secondaire", n: "Nom", eh: "上中学", ep: "shàng zhōng xué", ef: "aller à l'école secondaire" },
+                    { h: "书包", p: "shū bāo", t: "cartable", n: "Nom", eh: "我的书包", ep: "wǒ de shū bāo", ef: "mon sac à dos" },
+                    { h: "文", p: "wén", t: "langue écrite / lettres", n: "Nom", eh: "中文", ep: "zhōng wén", ef: "le chinois (langue)" }
+                ];
+
+                this.data.cards = seed.map((s, idx) => ({
+                    id: 'c_def_' + idx,
+                    hanzi: s.h,
+                    pinyin: s.p,
+                    translation: s.t,
+                    nature: s.n,
+                    formation: '',
+                    etymology: '',
+                    example_hanzi: s.eh,
+                    example_pinyin: s.ep,
+                    example_fr: s.ef,
+                    mastery: 4
+                }));
+
+                const unit1HanziList = ["中国", "法国", "香港", "澳门", "新加坡", "喝", "和", "香", "想", "花", "画", "书", "树", "学", "雪", "鱼", "雨", "买", "卖", "哪儿", "那儿", "绿茶", "绿", "茶", "什么", "果汁", "要", "我", "你", "他", "她", "我们", "你们", "安排", "他们", "妈妈", "咖啡", "鸡", "车", "汤", "人", "佛", "糖", "马", "狗", "草", "弟弟", "菜", "大", "好", "烫", "小", "早", "怕", "去", "在", "日", "月", "火", "木", "田", "禾", "米", "门", "口", "吗", "头", "大学", "千", "子", "儿", "女", "牛", "羊", "鸟", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百"];
+                const unit1CardIds = this.data.cards.filter(c => unit1HanziList.includes(c.hanzi)).map(c => c.id);
+
+                const unit2HanziList = ["白", "百", "肉", "天", "年", "今", "明", "日", "几", "气", "雨", "下", "云", "水", "山", "竹", "石", "土", "王", "巾", "衣", "服", "衣服", "刀", "勺", "工", "力", "去", "吃", "买"];
+                const unit2CardIds = this.data.cards.filter(c => unit2HanziList.includes(c.hanzi)).map(c => c.id);
+
+                this.data.playlists = [
+                    { id: 'pl_unit1', name: 'Unité 1', cardIds: unit1CardIds },
+                    { id: 'pl_unit2', name: 'Unité 2', cardIds: unit2CardIds }
+                ];
+
+                this.saveData();
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            app.init();
+        });
+    </script>
+</body>
+</html>
