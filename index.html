@@ -77,6 +77,9 @@
 
             <!-- Sync & User Identifier -->
             <div class="flex items-center space-x-2">
+                <button id="btn-google-signin" onclick="app.signInWithGoogle()" class="hidden bg-white hover:bg-sky-50 text-blue-950 font-semibold text-[11px] px-2.5 py-1 rounded-full shadow-sm transition">
+                    Connexion Google
+                </button>
                 <div id="sync-badge" class="flex items-center space-x-1.5 bg-blue-950/60 border border-blue-700/50 text-sky-200 text-xs px-2.5 py-1 rounded-full">
                     <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" id="sync-dot"></span>
                     <span id="sync-status" class="font-medium text-[11px]">Connexion...</span>
@@ -913,7 +916,9 @@
         import { 
             getAuth, 
             signInAnonymously, 
-            signInWithCustomToken, 
+            signInWithCustomToken,
+            GoogleAuthProvider,
+            signInWithPopup,
             onAuthStateChanged 
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { 
@@ -923,18 +928,16 @@
             onSnapshot 
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // Global Firebase Setup (Preserved from original app)
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'hanzimaster-app';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' 
-            ? JSON.parse(__firebase_config) 
-            : {
-                apiKey: "demo-api-key",
-                authDomain: "demo.firebaseapp.com",
-                projectId: "demo-project",
-                storageBucket: "demo.appspot.com",
-                messagingSenderId: "000000000",
-                appId: "1:000000000:web:000000000"
-            };
+        // Global Firebase Setup (Connected to user's Firebase project)
+        const appId = 'hanzimaster-32209';
+        const firebaseConfig = {
+            apiKey: "AIzaSyBePb2GUosxux3vdD1nt5FHGu9vkidS-ts",
+            authDomain: "hanzimaster-32209.firebaseapp.com",
+            projectId: "hanzimaster-32209",
+            storageBucket: "hanzimaster-32209.firebasestorage.app",
+            messagingSenderId: "44839448375",
+            appId: "1:44839448375:web:97ec0b0f35086e2677b4b2"
+        };
 
         const firebaseApp = initializeApp(firebaseConfig);
         const auth = getAuth(firebaseApp);
@@ -1233,45 +1236,49 @@
                 this.encycloPad = new DrawingPad('encyclo-drawing-canvas');
 
                 this.updateSyncBadge('connecting', 'Connexion...');
+                document.getElementById('user-uid-display').textContent = 'user_data / main_account';
 
-                // Check if demo config is active without custom token
-                const isDemoConfig = firebaseConfig.apiKey === "demo-api-key";
-                if (isDemoConfig && typeof __initial_auth_token === 'undefined') {
-                    this.enableLocalFallbackMode();
-                    this.showView('dashboard');
-                    return;
-                }
+                // Attempt silent anonymous auth in background in case rules check request.auth
+                signInAnonymously(auth).catch(() => {});
 
-                try {
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-                } catch (err) {
-                    console.warn("Firebase Auth fallback to local storage:", err);
-                    this.enableLocalFallbackMode();
-                    this.showView('dashboard');
-                    return;
-                }
-
-                onAuthStateChanged(auth, async (user) => {
+                onAuthStateChanged(auth, (user) => {
                     if (user) {
                         this.user = user;
-                        document.getElementById('user-uid-display').textContent = user.uid;
-                        this.listenToCloudData();
-                    } else {
-                        this.enableLocalFallbackMode();
+                        if (user.email) {
+                            document.getElementById('user-uid-display').textContent = user.email;
+                        }
                     }
                 });
 
+                // Connect directly to shared Firestore document user_data/main_account
+                this.listenToCloudData();
                 this.showView('dashboard');
             },
 
-            enableLocalFallbackMode() {
+            async signInWithGoogle() {
+                try {
+                    const provider = new GoogleAuthProvider();
+                    const result = await signInWithPopup(auth, provider);
+                    this.user = result.user;
+                    document.getElementById('btn-google-signin').classList.add('hidden');
+                    document.getElementById('user-uid-display').textContent = result.user.email || 'user_data / main_account';
+                    this.useLocalFallback = false;
+                    this.listenToCloudData();
+                    this.showToast('Connecté avec Google ✅');
+                } catch (err) {
+                    console.error("Google sign-in error:", err);
+                    this.showToast("Échec de connexion Google : " + (err.message || "erreur"));
+                }
+            },
+
+            enableLocalFallbackMode(showGoogleBtn = false) {
                 this.useLocalFallback = true;
                 this.updateSyncBadge('connected', 'Sauvegarde Locale ✅');
                 document.getElementById('user-uid-display').textContent = 'Mode Local (Navigateur)';
+                if (showGoogleBtn) {
+                    const btn = document.getElementById('btn-google-signin');
+                    if (btn) btn.classList.remove('hidden');
+                }
                 const saved = localStorage.getItem('hanzimaster_local_data');
                 if (saved) {
                     try {
@@ -1288,21 +1295,44 @@
             },
 
             getUserDocRef() {
-                if (!this.user) return null;
-                return doc(db, 'artifacts', appId, 'users', this.user.uid, 'userData', 'main');
+                return doc(db, 'user_data', 'main_account');
             },
 
             listenToCloudData() {
                 const docRef = this.getUserDocRef();
                 if (!docRef) return;
 
+                if (this.unsubscribeSnapshot) {
+                    this.unsubscribeSnapshot();
+                }
+
                 this.updateSyncBadge('syncing', 'Synchro...');
 
                 this.unsubscribeSnapshot = onSnapshot(docRef, (docSnap) => {
+                    this.useLocalFallback = false;
+                    const btn = document.getElementById('btn-google-signin');
+                    if (btn) btn.classList.add('hidden');
+
                     if (docSnap.exists()) {
                         const cloudData = docSnap.data();
-                        this.data.cards = cloudData.cards || [];
-                        this.data.playlists = cloudData.playlists || [];
+                        this.data.cards = (cloudData.cards || []).map((c, idx) => ({
+                            id: c.id || ('c_cloud_' + idx),
+                            hanzi: c.hanzi || '',
+                            pinyin: c.pinyin || '',
+                            translation: c.translation || c.traduction || c.french || '',
+                            nature: c.nature || '',
+                            formation: c.formation || '',
+                            etymology: c.etymology || c.etymologie || '',
+                            example_hanzi: c.example_hanzi || c.exemple_hanzi || '',
+                            example_pinyin: c.example_pinyin || c.exemple_pinyin || '',
+                            example_fr: c.example_fr || c.exemple_fr || '',
+                            mastery: typeof c.mastery === 'number' ? c.mastery : 4
+                        }));
+                        this.data.playlists = (cloudData.playlists || []).map((p, idx) => ({
+                            id: p.id || ('pl_cloud_' + idx),
+                            name: p.name || 'Playlist',
+                            cardIds: Array.isArray(p.cardIds) ? p.cardIds : []
+                        }));
                         // Mirror locally for extra safety
                         localStorage.setItem('hanzimaster_local_data', JSON.stringify(this.data));
                         this.updateSyncBadge('connected', 'Cloud Synch. ✅');
@@ -1312,7 +1342,7 @@
                     this.refreshCurrentView();
                 }, (error) => {
                     console.error("Firestore error:", error);
-                    this.enableLocalFallbackMode();
+                    this.enableLocalFallbackMode(error && error.code === 'permission-denied');
                 });
             },
 
@@ -1320,7 +1350,7 @@
                 // Always mirror to localStorage
                 localStorage.setItem('hanzimaster_local_data', JSON.stringify(this.data));
 
-                if (this.useLocalFallback || !this.user) {
+                if (this.useLocalFallback) {
                     this.updateSyncBadge('connected', 'Sauvegardé ✅');
                     return;
                 }
@@ -1334,7 +1364,7 @@
                         cards: this.data.cards,
                         playlists: this.data.playlists,
                         updatedAt: new Date().toISOString()
-                    });
+                    }, { merge: true });
                     this.updateSyncBadge('connected', 'Cloud Synch. ✅');
                 } catch (e) {
                     console.error("Save error:", e);
